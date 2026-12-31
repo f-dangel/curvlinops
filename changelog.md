@@ -82,6 +82,13 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   independent of targets, so the exact and MC GGN are valid for any target in `[0, 1]`
   ([PR](https://github.com/f-dangel/curvlinops/pull/257))
 
+- Warn about the cost of the determinism check when `check_deterministic` is not
+  passed. The check still runs by default (the new default `None` behaves like
+  `True`, plus the warning). Pass `check_deterministic=True` to run it without
+  the warning, or `False` to skip it once you have verified that model and data
+  are deterministic
+  ([issue](https://github.com/f-dangel/curvlinops/issues/153))
+
 ### Fixed/Removed
 
 - **Backward-incompatible:** Migrate `params` from `list[Parameter]` to

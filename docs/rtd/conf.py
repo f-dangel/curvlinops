@@ -16,6 +16,8 @@
 # import sys
 # sys.path.insert(0, os.path.abspath('.'))
 
+from warnings import filterwarnings
+
 
 # -- Project information -----------------------------------------------------
 
@@ -69,6 +71,11 @@ sphinx_gallery_conf = {
     "matplotlib_animations": True,
     "ignore_pattern": "benchmark_execute.py|benchmark_utils.py|nanogpt_model.py",
 }
+
+# The examples rely on the default of ``check_deterministic``, which runs the
+# determinism check and warns about its cost. Keep that warning out of the
+# rendered example output.
+filterwarnings("ignore", message="Running the determinism check", category=UserWarning)
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ["_templates"]
 
