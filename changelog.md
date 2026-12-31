@@ -87,7 +87,8 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   `True`, plus the warning). Pass `check_deterministic=True` to run it without
   the warning, or `False` to skip it once you have verified that model and data
   are deterministic
-  ([issue](https://github.com/f-dangel/curvlinops/issues/153))
+  ([issue](https://github.com/f-dangel/curvlinops/issues/153),
+  [PR](https://github.com/f-dangel/curvlinops/pull/318))
 
 ### Fixed/Removed
 
