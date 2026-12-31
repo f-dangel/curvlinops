@@ -1,6 +1,7 @@
 """``curvlinops`` library API."""
 
 from curvlinops.ekfac import EKFACLinearOperator
+from curvlinops.factory import LinearOperatorFactory
 from curvlinops.ggn import GGNLinearOperator
 from curvlinops.ggn_diagonal import GGNDiagonalLinearOperator
 from curvlinops.gradient_moments import EFLinearOperator
@@ -33,6 +34,8 @@ __all__ = [
     "KFOCLinearOperator",
     "JacobianLinearOperator",
     "TransposedJacobianLinearOperator",
+    # creating many linear operators for one model
+    "LinearOperatorFactory",
     # Enums
     "FisherType",
     "KFACType",

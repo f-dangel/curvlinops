@@ -31,6 +31,7 @@ from curvlinops.blockdiagonal import BlockDiagonalLinearOperator
 from curvlinops.computers._base import ParamGroup, _BaseKFACComputer
 from curvlinops.computers.kfac_hooks import HooksKFACComputer
 from curvlinops.computers.kfac_make_fx import MakeFxKFACComputer
+from curvlinops.factory import LinearOperatorFactory
 from curvlinops.kfac_utils import (
     FisherType,
     FromCanonicalLinearOperator,
@@ -190,36 +191,109 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
                 The traced function is cached by batch size, so subsequent
                 batches of the same size reuse it. However, each distinct batch
                 size triggers a re-trace. Use uniform batch sizes in the data
-                loader to avoid repeated tracing.
+                loader to avoid repeated tracing. Every new linear operator
+                traces again. To create many linear operators for the same
+                model without re-tracing, use :meth:`factory`.
 
         Raises:
             ValueError: If ``backend`` is not supported.
-        """
-        if backend not in self._BACKENDS:
-            raise ValueError(
-                f"Invalid backend: {backend!r}. Supported: {tuple(self._BACKENDS)}."
-            )
-        computer_cls = self._BACKENDS[backend]
-        computer = computer_cls(
+        """  # noqa: DOC502
+        # A factory that is only used once: raises if ``backend`` is not supported
+        factory = LinearOperatorFactory(
+            type(self),
             model_func,
             loss_func,
-            params,
-            data,
             progressbar=progressbar,
-            check_deterministic=check_deterministic,
-            seed=seed,
             fisher_type=fisher_type,
             mc_samples=mc_samples,
             kfac_approx=kfac_approx,
-            num_per_example_loss_terms=num_per_example_loss_terms,
             separate_weight_and_bias=separate_weight_and_bias,
-            num_data=num_data,
             batch_size_fn=batch_size_fn,
+            backend=backend,
         )
+        computer = factory._new_computer(
+            params,
+            data,
+            check_deterministic=check_deterministic,
+            seed=seed,
+            num_per_example_loss_terms=num_per_example_loss_terms,
+            num_data=num_data,
+        )
+        self._init_from_computer(computer)
+
+    def _init_from_computer(self, computer: _BaseKFACComputer):
+        """Compute the Kronecker factors and set up the linear operator from them.
+
+        Args:
+            computer: A KFAC computer instance.
+        """
         # KFAC = P @ K @ PT
         K, mapping = self._compute_canonical_op(computer)
         P, PT = self._build_converters(computer, mapping)
-        super().__init__(P, K, PT)
+        _ChainPyTorchLinearOperator.__init__(self, P, K, PT)
+
+    @classmethod
+    def factory(
+        cls,
+        model_func: Module
+        | Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
+        loss_func: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
+        progressbar: bool = False,
+        fisher_type: str = FisherType.MC,
+        mc_samples: int = 1,
+        kfac_approx: str = KFACType.EXPAND,
+        separate_weight_and_bias: bool = True,
+        batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
+        backend: str = "hooks",
+    ) -> LinearOperatorFactory:
+        """Set up a factory that creates this linear operator for one model.
+
+        Use this to create many linear operators for the same model, e.g. at
+        different parameter values or on different data, with ``backend="make_fx"``.
+        The factory traces the model once and reuses the traces, whereas creating
+        the linear operators directly traces the model every time::
+
+            factory = KFACLinearOperator.factory(model, loss_func, backend="make_fx")
+            K = factory.new_linear_operator(params, data)  # traces the model
+            K = factory.new_linear_operator(params, new_data)  # reuses the trace
+
+        See :class:`curvlinops.LinearOperatorFactory` for details and limitations.
+        The arguments have the same meaning as in the constructor.
+
+        Args:
+            model_func: The neural network's forward pass.
+            loss_func: The loss function.
+            progressbar: Whether to show a progress bar when computing the Kronecker
+                factors. Defaults to ``False``.
+            fisher_type: The type of Fisher/GGN to approximate. Defaults to
+                ``FisherType.MC``.
+            mc_samples: The number of Monte-Carlo samples to use per data point.
+                Defaults to ``1``.
+            kfac_approx: The KFAC approximation for linear weight-sharing layers.
+                Defaults to ``KFACType.EXPAND``.
+            separate_weight_and_bias: Whether to treat weights and biases separately.
+                Defaults to ``True``.
+            batch_size_fn: If the ``X``'s in the data are not ``torch.Tensor``, this
+                needs to be specified.
+            backend: The backend to use for computing Kronecker factors. Defaults to
+                ``"hooks"``. Only ``"make_fx"`` traces the model.
+
+        Returns:
+            A factory whose :meth:`curvlinops.LinearOperatorFactory.new_linear_operator`
+            creates linear operators of this class.
+        """
+        return LinearOperatorFactory(
+            cls,
+            model_func,
+            loss_func,
+            progressbar=progressbar,
+            fisher_type=fisher_type,
+            mc_samples=mc_samples,
+            kfac_approx=kfac_approx,
+            separate_weight_and_bias=separate_weight_and_bias,
+            batch_size_fn=batch_size_fn,
+            backend=backend,
+        )
 
     @staticmethod
     def _compute_canonical_op(

@@ -36,6 +36,21 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   ([PR](https://github.com/f-dangel/curvlinops/pull/299),
   [PR](https://github.com/f-dangel/curvlinops/pull/305))
 
+- Add `LinearOperatorFactory` to create many `KFACLinearOperator`s,
+  `EKFACLinearOperator`s, or `KFOCLinearOperator`s for the same model, e.g. one
+  per training step, without re-tracing the model. Before, every new linear
+  operator with `backend="make_fx"` traced the model again, which takes much
+  longer than computing the operator. Create a factory with the new `factory`
+  class method, then call `new_linear_operator(params, data)`:
+  ```python
+  factory = KFACLinearOperator.factory(model, loss_func, backend="make_fx")
+  K = factory.new_linear_operator(params, data)  # traces the model
+  K = factory.new_linear_operator(new_params, new_data)  # reuses the trace
+  ```
+  The factory holds the model, the loss function, and the traces. The linear
+  operators it creates hold none of them. `torch.compile(factory.new_linear_operator)`
+  compiles the computation of a linear operator
+
 - Add preconditioner support to `NeumannInverseLinearOperator` via a new
   `preconditioner` argument, enabling the preconditioned Neumann/Richardson
   iteration `A⁻¹ ≈ α Σₖ (I - α P A)ᵏ P` (inspired by Wang et al., NeurIPS 2025).

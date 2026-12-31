@@ -6,6 +6,7 @@ from torch import Tensor
 from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, Module, MSELoss
 
 from curvlinops.computers.kfoc_make_fx import MakeFxKFOCComputer
+from curvlinops.factory import LinearOperatorFactory
 from curvlinops.kfac import KFACLinearOperator
 from curvlinops.kfac_utils import FisherType, KFACType
 
@@ -101,6 +102,63 @@ class KFOCLinearOperator(KFACLinearOperator):
             kfac_approx=KFACType.EXPAND,
             separate_weight_and_bias=separate_weight_and_bias,
             num_data=num_data,
+            batch_size_fn=batch_size_fn,
+            backend="make_fx",
+        )
+
+    @classmethod
+    def factory(
+        cls,
+        model_func: Module
+        | Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
+        loss_func: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
+        progressbar: bool = False,
+        fisher_type: str = FisherType.MC,
+        mc_samples: int = 1,
+        separate_weight_and_bias: bool = True,
+        batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
+    ) -> LinearOperatorFactory:
+        """Set up a factory that creates this linear operator for one model.
+
+        Use this to create many linear operators for the same model, e.g. at
+        different parameter values or on different data. The factory traces the
+        model once and reuses the traces, whereas creating the linear operators
+        directly traces the model every time::
+
+            factory = KFOCLinearOperator.factory(model, loss_func)
+            K = factory.new_linear_operator(params, data)  # traces the model
+            K = factory.new_linear_operator(params, new_data)  # reuses the trace
+
+        See :class:`curvlinops.LinearOperatorFactory` for details and limitations.
+        The arguments have the same meaning as in the constructor.
+
+        Args:
+            model_func: Functional model ``(params, X) -> prediction`` or an
+                ``nn.Module``.
+            loss_func: The loss function.
+            progressbar: Whether to show a progress bar.
+            fisher_type: The type of Fisher/GGN to approximate. Defaults to
+                ``FisherType.MC``.
+            mc_samples: The number of Monte-Carlo samples to use per data point.
+                Defaults to ``1``.
+            separate_weight_and_bias: Whether to treat weight and bias as
+                separate parameter groups.
+            batch_size_fn: Function extracting the batch size from ``X`` for
+                dict-style inputs.
+
+        Returns:
+            A factory whose :meth:`curvlinops.LinearOperatorFactory.new_linear_operator`
+            creates linear operators of this class.
+        """
+        return LinearOperatorFactory(
+            cls,
+            model_func,
+            loss_func,
+            progressbar=progressbar,
+            fisher_type=fisher_type,
+            mc_samples=mc_samples,
+            kfac_approx=KFACType.EXPAND,
+            separate_weight_and_bias=separate_weight_and_bias,
             batch_size_fn=batch_size_fn,
             backend="make_fx",
         )

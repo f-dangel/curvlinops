@@ -10,6 +10,7 @@ functional API without going through :class:`MakeFxEKFACComputer`.
 """
 
 from collections.abc import Callable, MutableMapping
+from functools import partial
 
 from torch import Tensor, empty, no_grad
 
@@ -154,7 +155,8 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
 
         Calls :func:`make_compute_ekfac_eigencorrection_batch` once per
         unique batch size; each call builds its own :class:`LayerIO`
-        (pinned to :attr:`KFACType.EXPAND`) and traced function.
+        (pinned to :attr:`KFACType.EXPAND`) and traced function. Traces from
+        the trace store are reused, see :meth:`_trace_once`.
 
         Returns:
             Tuple of ``(traced_fns, mapping)`` keyed by batch size.
@@ -165,7 +167,8 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
             bs = self._batch_size_fn(X)
             if bs in traced_fns:
                 continue
-            traced_fns[bs], mapping = make_compute_ekfac_eigencorrection_batch(
+            trace = partial(
+                make_compute_ekfac_eigencorrection_batch,
                 self._model_func,
                 self._loss_func,
                 self._params,
@@ -175,6 +178,9 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
                 mc_samples=self._mc_samples,
                 separate_weight_and_bias=self._separate_weight_and_bias,
                 output_check_fn=self._output_check_fn,
+            )
+            traced_fns[bs], mapping = self._trace_once(
+                "ekfac_eigencorrection_batch", X, y, trace
             )
         return traced_fns, mapping
 

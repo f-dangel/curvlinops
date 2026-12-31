@@ -5,7 +5,7 @@ methods. Subclasses implement ``compute`` for their specific backend (hooks or
 FX graph tracing).
 """
 
-from collections.abc import Callable, Iterable, MutableMapping
+from collections.abc import Callable, Hashable, Iterable, MutableMapping
 from typing import Any
 
 from torch import Generator, Tensor, eye
@@ -30,6 +30,29 @@ ParamGroup = dict[str, str]
 ParamGroupKey = tuple[str, ...]
 
 
+def _signature(obj: Any) -> Hashable:
+    """Describe the properties of an object that a trace is specialized to.
+
+    Args:
+        obj: A tensor, a (possibly nested) container of tensors, or any other value.
+
+    Returns:
+        A hashable description. Tensors are described by shape, data type, and
+        device (not by their values), mappings and sequences by their entries'
+        descriptions in order, simple values by themselves, and everything else
+        by its type.
+    """
+    if isinstance(obj, Tensor):
+        return (tuple(obj.shape), obj.dtype, obj.device)
+    if isinstance(obj, (dict, MutableMapping)):
+        return tuple((key, _signature(value)) for key, value in obj.items())
+    if isinstance(obj, (list, tuple)):
+        return tuple(_signature(value) for value in obj)
+    if isinstance(obj, (bool, int, float, str, type(None))):
+        return obj
+    return type(obj)
+
+
 class _BaseKFACComputer(_EmpiricalRiskMixin):
     r"""Base class for KFAC computers with shared validation and setup logic.
 
@@ -40,6 +63,10 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         _SUPPORTED_MODULES: Tuple of supported layers.
         _SUPPORTED_FISHER_TYPE: Enum class of supported Fisher types.
         _SUPPORTED_KFAC_APPROX: Enum class of supported KFAC approximation types.
+        _trace_store: Traces that outlive this computer, or ``None`` (default)
+            to not keep any. A :class:`curvlinops.LinearOperatorFactory` sets
+            this to a dictionary it owns, so the computers it creates reuse
+            each other's traces. See :meth:`_trace_once`.
     """
 
     _SUPPORTED_LOSSES = (MSELoss, CrossEntropyLoss, BCEWithLogitsLoss)
@@ -47,6 +74,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
     _SUPPORTED_FISHER_TYPE: FisherType = FisherType
     _SUPPORTED_KFAC_APPROX: KFACType = KFACType
     NEEDS_NUM_PER_EXAMPLE_LOSS_TERMS: bool = True
+    _trace_store: dict[Hashable, Any] | None = None
 
     def __init__(
         self,
@@ -177,6 +205,38 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             num_per_example_loss_terms=num_per_example_loss_terms,
             batch_size_fn=batch_size_fn,
         )
+
+    def _trace_once(
+        self,
+        kind: str,
+        X: Tensor | MutableMapping,
+        y: Tensor,
+        trace: Callable[[], Any],
+    ) -> Any:
+        """Trace a function for a batch, unless :attr:`_trace_store` already has it.
+
+        A trace is specialized to the shapes, data types, and devices of the
+        parameters and of the batch it was created with, but not to their
+        values. It can therefore be reused for other parameter values and other
+        batches of the same format.
+
+        Args:
+            kind: Name of the traced function. Distinguishes different functions
+                that are traced for the same batch.
+            X: Input to the DNN that the function is traced with.
+            y: Ground truth that the function is traced with.
+            trace: Function without arguments that carries out the tracing.
+
+        Returns:
+            What ``trace`` returns, either freshly traced or from the store.
+        """
+        if self._trace_store is None:
+            return trace()
+
+        key = (kind, _signature(self._params), _signature(X), _signature(y))
+        if key not in self._trace_store:
+            self._trace_store[key] = trace()
+        return self._trace_store[key]
 
     def compute(
         self,

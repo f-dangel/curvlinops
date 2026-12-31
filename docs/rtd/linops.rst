@@ -21,10 +21,13 @@ Fisher (approximate)
 --------------------
 
 .. autoclass:: curvlinops.KFACLinearOperator
-   :members: __init__, inverse, trace, det, logdet, frobenius_norm
+   :members: __init__, factory, inverse, trace, det, logdet, frobenius_norm
 
 .. autoclass:: curvlinops.EKFACLinearOperator
-   :members: __init__, inverse, trace, det, logdet, frobenius_norm
+   :members: __init__, factory, inverse, trace, det, logdet, frobenius_norm
+
+.. autoclass:: curvlinops.LinearOperatorFactory
+   :members: new_linear_operator
 
 .. autoclass:: curvlinops.FisherType
 

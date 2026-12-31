@@ -68,8 +68,9 @@ class KroneckerProductLinearOperator(PyTorchLinearOperator):
 
         # Store the Kronecker factors and compute the product's dimensions
         self._factors = list(factors)
-        D_in = prod(S.shape[1] for S in self._factors)
-        D_out = prod(S.shape[0] for S in self._factors)
+        # NOTE Lists instead of generators avoid a graph break in ``torch.compile``
+        D_in = prod([S.shape[1] for S in self._factors])
+        D_out = prod([S.shape[0] for S in self._factors])
         in_shapes, out_shapes = [(D_in,)], [(D_out,)]
 
         # Assemble the torch.einsum equation for matrix multiplication.

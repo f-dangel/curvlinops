@@ -31,6 +31,7 @@ from curvlinops import (
 from curvlinops.computers._base import _EKFACMixin
 from curvlinops.computers.ekfac_make_fx import make_compute_ekfac_eigencorrection_batch
 from curvlinops.computers.kfac_make_fx import make_compute_kfac_batch
+from curvlinops.kfac_utils import FisherType
 from curvlinops.utils import fork_rng_with_seed, make_functional_call
 
 
@@ -175,6 +176,36 @@ def test_kfac_like_matvec_no_graph_breaks(cls, backend, setup_fn):
         backend=backend,
     )
     _assert_no_graph_breaks(K)
+
+
+@mark.parametrize("setup_fn", SETUPS, ids=SETUP_IDS)
+@mark.parametrize("cls", KFAC_LIKE_CLS, ids=lambda c: c.__name__)
+def test_factory_new_linear_operator_no_graph_breaks(cls, setup_fn):
+    """Creating (E)KFAC with a factory compiles with zero graph breaks.
+
+    This allows compiling the computation of a linear operator with
+    ``torch.compile(factory.new_linear_operator)``. We use a deterministic Fisher
+    type, because ``fork_rng`` causes a graph break for ``FisherType.MC``.
+    """
+    model, loss_fn, params, data = setup_fn()
+    factory = cls.factory(
+        model, loss_fn, fisher_type=FisherType.TYPE2, backend="make_fx"
+    )
+
+    def new_linear_operator(params, data):
+        return factory.new_linear_operator(params, data, check_deterministic=False)
+
+    # The factory traces the model in its first call, which cannot be compiled
+    K_eager = new_linear_operator(params, data)
+    v = rand(K_eager.shape[1])
+
+    dynamo_reset()
+    try:
+        assert explain(new_linear_operator)(params, data).graph_break_count == 0
+        K_compiled = torch_compile(new_linear_operator)(params, data)
+        assert_close(K_eager @ v, K_compiled @ v, atol=1e-5, rtol=1e-5)
+    finally:
+        dynamo_reset()
 
 
 @mark.parametrize("setup_fn", SETUPS, ids=SETUP_IDS)
