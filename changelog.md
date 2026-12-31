@@ -122,7 +122,9 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   terms (e.g. the sequence length) is now read from each batch, which no longer
   requires a pass over the data. It must be the same in all batches, otherwise
   an error is raised. Before, batches with different numbers could silently
-  yield a wrongly scaled KFAC with `backend="hooks"`
+  yield a wrongly scaled KFAC with `backend="hooks"`. The argument is also
+  removed from `HessianLinearOperator` and `EFLinearOperator`, which accepted
+  but ignored it
   ([PR](https://github.com/f-dangel/curvlinops/pull/319))
 
 ### Internal
