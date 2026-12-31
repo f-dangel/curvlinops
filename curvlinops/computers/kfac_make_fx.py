@@ -193,24 +193,33 @@ class MakeFxKFACComputer(_BaseKFACComputer):
         # no_grad: the traced graph already contains explicit backward ops from
         # make_fx; disabling the outer autograd avoids retaining intermediates.
         seed = self._seed if self._fisher_type == FisherType.MC else None
+        # The gradient covariance of a loss with sum reduction is not averaged
+        is_averaged = (
+            self._loss_func.reduction == "mean"
+            or self._fisher_type == FisherType.FORWARD_ONLY
+        )
+        num_data = 0
         with fork_rng_with_seed(seed), no_grad():
             for X, y in self._loop_over_data(desc="KFAC matrices"):
                 self._update_num_per_example_loss_terms(X, y)
                 batch_size = self._batch_size_fn(X)
+                num_data += batch_size
                 input_covs, gradient_covs = traced_fns[batch_size](self._params, X, y)
 
-                # The traced batch function returns per-batch averages.
-                # Accumulate with batch_size / N_data weighting.
-                weight = batch_size / self._N_data
+                # The traced batch function returns per-batch averages. Weight them
+                # with the batch size to accumulate sums over the data points.
                 for key, aaT in input_covs.items():
-                    self._set_or_add_(input_covariances, key, aaT.mul_(weight))
+                    self._set_or_add_(input_covariances, key, aaT.mul_(batch_size))
 
-                is_averaged = (
-                    self._loss_func.reduction == "mean"
-                    or self._fisher_type == FisherType.FORWARD_ONLY
-                )
-                grad_weight = weight if is_averaged else 1.0
+                grad_weight = batch_size if is_averaged else 1.0
                 for key, ggT in gradient_covs.items():
                     self._set_or_add_(gradient_covariances, key, ggT.mul_(grad_weight))
+
+            # Turn the sums over the data points into averages
+            for aaT in input_covariances.values():
+                aaT.div_(num_data)
+            if is_averaged:
+                for ggT in gradient_covariances.values():
+                    ggT.div_(num_data)
 
         return input_covariances, gradient_covariances, mapping

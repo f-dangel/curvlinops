@@ -106,7 +106,6 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
         mc_samples: int = 1,
         kfac_approx: str = KFACType.EXPAND,
         separate_weight_and_bias: bool = True,
-        num_data: int | None = None,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
         backend: str = "hooks",
     ):
@@ -174,8 +173,6 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
                 Defaults to ``True``. Setting this to ``False`` is more efficient
                 because gradient covariances are computed once per layer rather than
                 separately for weight and bias.
-            num_data: Number of data points. If ``None``, it is inferred from the data
-                at the cost of one traversal through the data loader.
             batch_size_fn: If the ``X``'s in ``data`` are not ``torch.Tensor``, this
                 needs to be specified. The intended behavior is to consume the first
                 entry of the iterates from ``data`` and return their batch size.
@@ -211,7 +208,6 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
             mc_samples=mc_samples,
             kfac_approx=kfac_approx,
             separate_weight_and_bias=separate_weight_and_bias,
-            num_data=num_data,
             batch_size_fn=batch_size_fn,
         )
         # KFAC = P @ K @ PT

@@ -218,8 +218,10 @@ class HooksKFACComputer(_BaseKFACComputer):
         # loop over data set, computing the Kronecker factors
         self._generator = _seed_generator(self._generator, self.device, self._seed)
 
+        num_data = 0
         for X, y in self._loop_over_data(desc="KFAC matrices"):
             self._update_num_per_example_loss_terms(X, y)
+            num_data += self._batch_size_fn(X)
             output = self._model_module(X)
             output, y = self._rearrange_for_larger_than_2d_output(output, y)
             self._compute_loss_and_backward(output, y)
@@ -227,6 +229,14 @@ class HooksKFACComputer(_BaseKFACComputer):
         # clean up
         for handle in hook_handles:
             handle.remove()
+
+        # The hooks accumulated sums over the data points: turn them into averages.
+        # The gradient covariance of a loss with sum reduction is not averaged
+        for aaT in input_covariances.values():
+            aaT.div_(num_data)
+        if self._loss_func.reduction == "mean":
+            for ggT in gradient_covariances.values():
+                ggT.div_(num_data)
 
         # Handle FORWARD_ONLY case
         if self._fisher_type == FisherType.FORWARD_ONLY:
@@ -341,11 +351,9 @@ class HooksKFACComputer(_BaseKFACComputer):
         )
 
         # Note: mc_samples scaling is already handled inside make_grad_output_fn.
+        # The division by the number of data points happens after the data loop.
         correction = compute_loss_correction(
-            batch_size,
-            self._num_per_example_loss_terms,
-            self._loss_func.reduction,
-            self._N_data,
+            batch_size, self._num_per_example_loss_terms, self._loss_func.reduction
         )
 
         covariance = einsum(g, g, "batch shared i, batch shared j -> i j").mul_(
@@ -387,10 +395,9 @@ class HooksKFACComputer(_BaseKFACComputer):
             layer_hyperparams=layer_hyperparams,
             bias_pad=1 if has_joint_wb else None,
         )
+        # The division by the number of data points happens after the data loop.
         scale = x.shape[1]
-        covariance = einsum(x, x, "batch shared i, batch shared j -> i j").div_(
-            self._N_data * scale
-        )
+        covariance = einsum(x, x, "batch shared i, batch shared j -> i j").div_(scale)
         self._set_or_add_(input_covariances, tuple(group.values()), covariance)
 
     @classmethod

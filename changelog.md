@@ -127,6 +127,15 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   but ignored it
   ([PR](https://github.com/f-dangel/curvlinops/pull/319))
 
+- **Backward-incompatible:** Remove the `num_data` argument of
+  `HessianLinearOperator`, `GGNLinearOperator`, `GGNDiagonalLinearOperator`,
+  `EFLinearOperator`, `KFACLinearOperator`, `EKFACLinearOperator`,
+  `KFOCLinearOperator`, and `curvlinops.examples.gradient_and_loss`. They now
+  count the data points while they compute, and no longer traverse the data
+  once up front to count them. `JacobianLinearOperator` and
+  `TransposedJacobianLinearOperator` keep the argument, because the number of
+  data points determines their shape
+
 ### Internal
 
 - Skip the `torch.compile` measurements of the benchmark tutorial when building

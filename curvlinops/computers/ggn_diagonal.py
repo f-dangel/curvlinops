@@ -129,7 +129,6 @@ class GGNDiagonalComputer(_EmpiricalRiskMixin):
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
         check_deterministic: bool = True,
-        num_data: int | None = None,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
         mc_samples: int = 0,
         seed: int = 2_147_483_647,
@@ -163,8 +162,6 @@ class GGNDiagonalComputer(_EmpiricalRiskMixin):
                 model's forward pass could depend on the order in which mini-batches
                 are presented (BatchNorm, Dropout). Default: ``True``. This is a
                 safeguard, only turn it off if you know what you are doing.
-            num_data: Number of data points. If ``None``, it is inferred from the data
-                at the cost of one traversal through the data loader.
             batch_size_fn: Function that computes the batch size from input data. For
                 ``torch.Tensor`` inputs, this should typically return ``X.shape[0]``.
                 For ``dict``/``UserDict`` inputs, this should return the batch size of
@@ -187,7 +184,6 @@ class GGNDiagonalComputer(_EmpiricalRiskMixin):
             data,
             progressbar=progressbar,
             batch_size_fn=batch_size_fn,
-            num_data=num_data,
             check_deterministic=check_deterministic,
         )
 
@@ -222,11 +218,18 @@ class GGNDiagonalComputer(_EmpiricalRiskMixin):
 
         result = {k: zeros_like(p) for k, p in self._params.items()}
 
+        # Accumulate over the data, counting the data points along the way
+        num_data = 0
         mode_str = "exact" if self._mc_samples == 0 else "mc"
         for X, y in self._loop_over_data(desc=f"GGN diagonal ({mode_str})"):
+            num_data += self._batch_size_fn(X)
             batch_result = batch_ggn_diagonal_func(self._params, X, y, generator)
-            normalization_factor = self._get_normalization_factor(X, y)
+            weight = self._get_batch_weight(X)
             for k in result:
-                result[k].add_(batch_result[k], alpha=normalization_factor)
+                result[k].add_(batch_result[k], alpha=weight)
+
+        normalization = self._get_normalization(num_data)
+        for diagonal in result.values():
+            diagonal.mul_(normalization)
 
         return result

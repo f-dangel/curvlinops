@@ -838,7 +838,6 @@ class CurvatureLinearOperator(_EmpiricalRiskMixin, PyTorchLinearOperator):
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
         check_deterministic: bool = True,
-        num_data: int | None = None,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
     ):
         """Linear operator for curvature matrices of empirical risks.
@@ -872,8 +871,6 @@ class CurvatureLinearOperator(_EmpiricalRiskMixin, PyTorchLinearOperator):
                 model's forward pass could depend on the order in which mini-batches
                 are presented (BatchNorm, Dropout). Default: ``True``. This is a
                 safeguard, only turn it off if you know what you are doing.
-            num_data: Number of data points. If ``None``, it is inferred from the data
-                at the cost of one traversal through the data loader.
             batch_size_fn: If the ``X``'s in ``data`` are not ``torch.Tensor``, this
                 needs to be specified. The intended behavior is to consume the first
                 entry of the iterates from ``data`` and return their batch size.
@@ -887,7 +884,6 @@ class CurvatureLinearOperator(_EmpiricalRiskMixin, PyTorchLinearOperator):
             data,
             progressbar=progressbar,
             batch_size_fn=batch_size_fn,
-            num_data=num_data,
             check_deterministic=check_deterministic,
         )
         PyTorchLinearOperator.__init__(
@@ -930,10 +926,17 @@ class CurvatureLinearOperator(_EmpiricalRiskMixin, PyTorchLinearOperator):
         """
         AM = [zeros_like(m) for m in M]
 
+        # Accumulate over the data, counting the data points along the way
+        num_data = 0
         for X, y in self._loop_over_data(desc="_matmat"):
-            normalization_factor = self._get_normalization_factor(X, y)
+            num_data += self._batch_size_fn(X)
+            weight = self._get_batch_weight(X)
             for AM_current, current in zip(AM, self._matmat_batch(X, y, M)):
-                AM_current.add_(current, alpha=normalization_factor)
+                AM_current.add_(current, alpha=weight)
+
+        normalization = self._get_normalization(num_data)
+        for AM_current in AM:
+            AM_current.mul_(normalization)
 
         return AM
 

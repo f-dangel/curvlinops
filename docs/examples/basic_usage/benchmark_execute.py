@@ -49,7 +49,7 @@ from benchmark_utils import (
     setup_synthetic_shakespeare_nanogpt,
 )
 from memory_profiler import memory_usage
-from torch import Tensor, cuda, device, manual_seed, nan, no_grad, rand
+from torch import Tensor, cuda, device, manual_seed, nan, rand
 from torch import compile as torch_compile
 from torch.compiler import reset as reset_compiler
 from torch.nn import Conv2d, Linear, Module
@@ -62,7 +62,6 @@ from curvlinops.computers.kfac_hooks import HooksKFACComputer, _use_params
 from curvlinops.computers.kfac_make_fx import MakeFxKFACComputer
 from curvlinops.examples import gradient_and_loss
 from curvlinops.kronecker import KroneckerProductLinearOperator
-from curvlinops.utils import fork_rng_with_seed
 
 
 def run_verbose(cmd: list[str]) -> CompletedProcess:
@@ -577,12 +576,7 @@ def setup_computer(
     Returns:
         The computer instance.
     """
-    num_data = sum(X.shape[0] for (X, _) in data)
-    kwargs = dict(
-        check_deterministic=False,
-        num_data=num_data,
-        separate_weight_and_bias=False,
-    )
+    kwargs = dict(check_deterministic=False, separate_weight_and_bias=False)
     computer_cls = {
         "EKFAC (hooks)": HooksEKFACComputer,
         "EKFAC inverse (hooks)": HooksEKFACComputer,
@@ -626,12 +620,7 @@ def make_precompute_phases(  # noqa: C901
         is a list of ``(name, callable)`` pairs forming the repeated pipeline,
         and ``context`` is an optional callable returning a context manager.
     """
-    num_data = sum(X.shape[0] for (X, _) in data)
-    common_kwargs = dict(
-        check_deterministic=False,
-        num_data=num_data,
-        separate_weight_and_bias=False,
-    )
+    common_kwargs = dict(check_deterministic=False, separate_weight_and_bias=False)
 
     if linop_str in _IS_EKFAC and linop_str not in _IS_FX:
         # EKFAC hooks: factors → eigh → correction
@@ -698,19 +687,7 @@ def make_precompute_phases(  # noqa: C901
             return (eigcorr_fns, input_eigvecs, grad_eigvecs)
 
         def ekfac_fx_correction(state):
-            eigcorr_fns, input_eigvecs, grad_eigvecs = state
-            corrected = {}
-            with fork_rng_with_seed(computer._seed), no_grad():
-                for X, y in computer._loop_over_data(desc="Eigenvalue correction"):
-                    batch_size = computer._batch_size_fn(X)
-                    eigcorrs = eigcorr_fns[batch_size](
-                        computer._params, X, y, input_eigvecs, grad_eigvecs
-                    )
-                    is_averaged = computer._loss_func.reduction == "mean"
-                    weight = batch_size / computer._N_data if is_averaged else 1.0
-                    for key, eigcorr in eigcorrs.items():
-                        computer._set_or_add_(corrected, key, eigcorr.mul_(weight))
-            return corrected
+            return computer._compute_eigenvalue_correction(*state)
 
         return (
             ("tracing", ekfac_fx_tracing),

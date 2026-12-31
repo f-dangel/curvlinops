@@ -61,7 +61,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         mc_samples: int = 1,
         kfac_approx: str = KFACType.EXPAND,
         separate_weight_and_bias: bool = True,
-        num_data: int | None = None,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
     ):
         """Set up the KFAC computer.
@@ -121,8 +120,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
                 Defaults to ``KFACType.EXPAND``.
             separate_weight_and_bias: Whether to treat weights and biases separately.
                 Defaults to ``True``.
-            num_data: Number of data points. If ``None``, it is inferred from the data
-                at the cost of one traversal through the data loader.
             batch_size_fn: If the ``X``'s in ``data`` are not ``torch.Tensor``, this
                 needs to be specified. The intended behavior is to consume the first
                 entry of the iterates from ``data`` and return their batch size.
@@ -173,7 +170,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             data,
             progressbar=progressbar,
             check_deterministic=check_deterministic,
-            num_data=num_data,
             batch_size_fn=batch_size_fn,
         )
 
