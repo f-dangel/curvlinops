@@ -123,6 +123,7 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   requires a pass over the data. It must be the same in all batches, otherwise
   an error is raised. Before, batches with different numbers could silently
   yield a wrongly scaled KFAC with `backend="hooks"`
+  ([PR](https://github.com/f-dangel/curvlinops/pull/319))
 
 ### Internal
 
