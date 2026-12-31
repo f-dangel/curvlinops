@@ -50,6 +50,7 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   The factory holds the model, the loss function, and the traces. The linear
   operators it creates hold none of them. `torch.compile(factory.new_linear_operator)`
   compiles the computation of a linear operator
+  ([PR](https://github.com/f-dangel/curvlinops/pull/320))
 
 - Add preconditioner support to `NeumannInverseLinearOperator` via a new
   `preconditioner` argument, enabling the preconditioned Neumann/Richardson
