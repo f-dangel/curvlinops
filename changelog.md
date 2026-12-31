@@ -135,6 +135,7 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   once up front to count them. `JacobianLinearOperator` and
   `TransposedJacobianLinearOperator` keep the argument, because the number of
   data points determines their shape
+  ([PR](https://github.com/f-dangel/curvlinops/pull/321))
 
 ### Internal
 
