@@ -1355,6 +1355,66 @@ def test_kfac_callable_model_func():
     _check_callable_model_func(KFACLinearOperator)
 
 
+def _check_num_loss_terms_divisible_by_batch_size(linop_cls, backend: str):
+    """Check that a batch's number of loss terms must be divisible by its size.
+
+    Args:
+        linop_cls: The linear operator class to test.
+        backend: The backend to use.
+    """
+    manual_seed(0)
+    model = Sequential(Linear(4, 3), Linear(3, 2))
+    params = dict(model.named_parameters())
+    data = [(rand(3, 4), rand(3, 2))]
+
+    with raises(ValueError, match="divisible by the batch size"):
+        linop_cls(
+            model,
+            MSELoss(),
+            params,
+            data,
+            backend=backend,
+            check_deterministic=False,
+            batch_size_fn=lambda X: 2,  # wrong on purpose
+        )
+
+
+@mark.parametrize("backend", BACKENDS, ids=BACKENDS_IDS)
+def test_kfac_num_loss_terms_divisible_by_batch_size(backend: str):
+    """Test that KFAC rejects a batch whose loss terms do not match its size.
+
+    Args:
+        backend: The backend to use.
+    """
+    _check_num_loss_terms_divisible_by_batch_size(KFACLinearOperator, backend)
+
+
+@mark.parametrize("backend", BACKENDS, ids=BACKENDS_IDS)
+def test_kfac_num_per_example_loss_terms_same_in_all_batches(backend: str):
+    """Test that KFAC reads the number of per-example loss terms from the batches.
+
+    It must be the same in all batches.
+
+    Args:
+        backend: The backend to use.
+    """
+    manual_seed(0)
+    model = Sequential(Linear(4, 3), Linear(3, 2))
+    loss_func = MSELoss()
+    params = dict(model.named_parameters())
+    kwargs = {"backend": backend, "check_deterministic": False}
+
+    # Sequences of length 6 in both batches: works without specifying anything
+    data = [(rand(4, 6, 4), rand(4, 6, 2)), (rand(2, 6, 4), rand(2, 6, 2))]
+    KFACLinearOperator(model, loss_func, params, data, **kwargs)
+
+    # Sequences of length 6 and 3. NOTE The total number of loss terms
+    # (4 * 6 + 2 * 3 = 30) is divisible by the number of data points (6).
+    data = [(rand(4, 6, 4), rand(4, 6, 2)), (rand(2, 3, 4), rand(2, 3, 2))]
+    with raises(ValueError, match="must be the same in all batches"):
+        KFACLinearOperator(model, loss_func, params, data, **kwargs)
+
+
 def test_kfac_unsupported_layer_params():
     """Test that params from unsupported layers raise NotImplementedError."""
     manual_seed(0)

@@ -195,6 +195,7 @@ class MakeFxKFACComputer(_BaseKFACComputer):
         seed = self._seed if self._fisher_type == FisherType.MC else None
         with fork_rng_with_seed(seed), no_grad():
             for X, y in self._loop_over_data(desc="KFAC matrices"):
+                self._update_num_per_example_loss_terms(X, y)
                 batch_size = self._batch_size_fn(X)
                 input_covs, gradient_covs = traced_fns[batch_size](self._params, X, y)
 

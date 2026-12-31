@@ -117,6 +117,13 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   The squared Frobenius norm of `A` is the trace of `A.adjoint() @ A`.
   ([PR](https://github.com/f-dangel/curvlinops/pull/316))
 
+- **Backward-incompatible:** Remove the `num_per_example_loss_terms` argument of
+  `KFACLinearOperator` and `EKFACLinearOperator`. The number of per-example loss
+  terms (e.g. the sequence length) is now read from each batch, which no longer
+  requires a pass over the data. It must be the same in all batches, otherwise
+  an error is raised. Before, batches with different numbers could silently
+  yield a wrongly scaled KFAC with `backend="hooks"`
+
 ### Internal
 
 - Skip the `torch.compile` measurements of the benchmark tutorial when building
