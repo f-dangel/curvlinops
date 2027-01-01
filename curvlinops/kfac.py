@@ -105,7 +105,6 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
         fisher_type: str = FisherType.MC,
         mc_samples: int = 1,
         kfac_approx: str = KFACType.EXPAND,
-        num_per_example_loss_terms: int | None = None,
         separate_weight_and_bias: bool = True,
         num_data: int | None = None,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
@@ -120,6 +119,16 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
                   once per forward pass. Weight tying (same module called
                   multiple times) will silently produce incorrect results.
                   Use ``backend="make_fx"`` for weight-tied architectures.
+
+        Note:
+            The number of per-example loss terms, e.g. the number of tokens in a
+            sequence, is read from each batch. The model outputs of a batch have
+            ``batch_size * num_per_example_loss_terms * C`` entries, where ``C`` is
+            the dimension of the random variable we define the likelihood over --
+            for the ``CrossEntropyLoss`` it is the number of classes, for the
+            ``MSELoss`` and ``BCEWithLogitsLoss`` it is the size of the last
+            dimension of the model outputs/targets (our convention here). The
+            number of per-example loss terms must be the same in all batches.
 
         Args:
             model_func: The neural network's forward pass, defining the functional
@@ -165,16 +174,6 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
                 See `Eschenhagen et al., 2023 <https://arxiv.org/abs/2311.00636>`_
                 for an explanation of the two approximations.
                 Defaults to ``KFACType.EXPAND``.
-            num_per_example_loss_terms: Number of per-example loss terms, e.g., the
-                number of tokens in a sequence. The model outputs will have
-                ``num_data * num_per_example_loss_terms * C`` entries, where ``C`` is
-                the dimension of the random variable we define the likelihood over --
-                for the ``CrossEntropyLoss`` it will be the number of classes, for the
-                ``MSELoss`` and ``BCEWithLogitsLoss`` it will be the size of the last
-                dimension of the the model outputs/targets (our convention here).
-                If ``None``, ``num_per_example_loss_terms`` is inferred from the data at
-                the cost of one traversal through the data loader. It is expected to be
-                the same for all examples. Defaults to ``None``.
             separate_weight_and_bias: Whether to treat weights and biases separately.
                 Defaults to ``True``. Setting this to ``False`` is more efficient
                 because gradient covariances are computed once per layer rather than
@@ -215,7 +214,6 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
             fisher_type=fisher_type,
             mc_samples=mc_samples,
             kfac_approx=kfac_approx,
-            num_per_example_loss_terms=num_per_example_loss_terms,
             separate_weight_and_bias=separate_weight_and_bias,
             num_data=num_data,
             batch_size_fn=batch_size_fn,

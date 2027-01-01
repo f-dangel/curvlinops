@@ -498,14 +498,12 @@ def setup_linop(
         "EKFAC inverse (fx)": EKFACLinearOperator,
     }[linop_str]
 
-    # Select backend for KFAC/EKFAC and pass num_per_example_loss_terms
+    # Select backend for KFAC/EKFAC
     if "(fx)" in linop_str:
         kwargs["backend"] = "make_fx"
     elif "(hooks)" in linop_str:
         kwargs["backend"] = "hooks"
     if linop_str in _KFAC_LIKE:
-        X0, y0 = next(iter(data))
-        kwargs["num_per_example_loss_terms"] = y0.numel() // X0.shape[0]
         kwargs["separate_weight_and_bias"] = False
 
     with attention_context(linop_cls, model):
