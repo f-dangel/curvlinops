@@ -86,12 +86,7 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 - **Backward-incompatible:** Remove the `num_per_example_loss_terms` argument of
   `KFACLinearOperator`, `EKFACLinearOperator`, `HessianLinearOperator` and
-  `EFLinearOperator`. Stop passing it: KFAC and EKFAC now read the number of
-  per-example loss terms (e.g. the sequence length) from each batch, which
-  saves a pass over the data, and the Hessian and EF ignored it. The number
-  must be the same in all batches, otherwise an error is raised. Before,
-  batches with different numbers could silently give a wrongly scaled KFAC
-  with `backend="hooks"`
+  `EFLinearOperator`
   ([PR](https://github.com/f-dangel/curvlinops/pull/319))
 
 - **Backward-incompatible:** Require Python 3.12 or newer. The last release for
