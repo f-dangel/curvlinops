@@ -182,18 +182,11 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
                 batches of the same size reuse it. However, each distinct batch
                 size triggers a re-trace. Use uniform batch sizes in the data
                 loader to avoid repeated tracing.
-
-        Raises:
-            ValueError: If ``backend`` is not supported.
         """
-        if backend not in self._BACKENDS:
-            raise ValueError(
-                f"Invalid backend: {backend!r}. Supported: {tuple(self._BACKENDS)}."
-            )
-        computer_cls = self._BACKENDS[backend]
-        computer = computer_cls(
+        computer = self.computer(
             model_func,
             loss_func,
+            backend=backend,
             progressbar=progressbar,
             check_deterministic=check_deterministic,
             seed=seed,
@@ -204,6 +197,37 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
             batch_size_fn=batch_size_fn,
         )
         self._set_up(computer, params, data)
+
+    @classmethod
+    def computer(
+        cls,
+        model_func: Module
+        | Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
+        loss_func: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
+        backend: str = "hooks",
+        **kwargs,
+    ) -> _BaseKFACComputer:
+        """Create the computer that a linear operator with these arguments uses.
+
+        Takes the constructor's arguments, without ``params`` and ``data``.
+
+        Args:
+            model_func: The neural network's forward pass, see the constructor.
+            loss_func: The loss function.
+            backend: The backend that computes the factors, see the constructor.
+            **kwargs: The constructor's other keyword arguments.
+
+        Returns:
+            The computer.
+
+        Raises:
+            ValueError: If ``backend`` is not supported.
+        """
+        if backend not in cls._BACKENDS:
+            raise ValueError(
+                f"Invalid backend: {backend!r}. Supported: {tuple(cls._BACKENDS)}."
+            )
+        return cls._BACKENDS[backend](model_func, loss_func, **kwargs)
 
     def _set_up(
         self,
