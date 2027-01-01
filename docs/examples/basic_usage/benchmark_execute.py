@@ -587,10 +587,11 @@ def setup_computer(
         "KFAC (fx)": MakeFxKFACComputer,
         "KFAC inverse (fx)": MakeFxKFACComputer,
     }[linop_str]
-    computer = computer_cls(model, loss_function, separate_weight_and_bias=False)
+    computer = computer_cls(
+        model, loss_function, check_deterministic=False, separate_weight_and_bias=False
+    )
     # The phases call the steps of ``compute`` one by one, so set what it sets
     computer._set_params_and_data(params, data, check_deterministic=False)
-    computer._seed = 2_147_483_647
     return computer
 
 

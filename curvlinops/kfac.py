@@ -195,21 +195,23 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
             model_func,
             loss_func,
             progressbar=progressbar,
+            check_deterministic=check_deterministic,
+            seed=seed,
             fisher_type=fisher_type,
             mc_samples=mc_samples,
             kfac_approx=kfac_approx,
             separate_weight_and_bias=separate_weight_and_bias,
             batch_size_fn=batch_size_fn,
         )
-        self._set_up(computer, params, data, check_deterministic, seed)
+        self._set_up(computer, params, data)
 
     def _set_up(
         self,
         computer: _BaseKFACComputer,
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
-        check_deterministic: bool | None,
-        seed: int,
+        check_deterministic: bool | None = None,
+        seed: int | None = None,
     ):
         """Compute the factors with a computer and set up the linear operator.
 
@@ -217,9 +219,10 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
             computer: A KFAC computer instance.
             params: The parameter values at which the Fisher/GGN is approximated.
             data: A data loader containing the data of the Fisher/GGN.
-            check_deterministic: Whether to check that the data and model are
-                deterministic, see the constructor.
-            seed: The seed for the random number generator, see the constructor.
+            check_deterministic: Replaces the computer's ``check_deterministic``
+                in this call. ``None`` (default) keeps it.
+            seed: Replaces the computer's ``seed`` in this call. ``None``
+                (default) keeps it.
         """
         factors = computer.compute(
             params, data, check_deterministic=check_deterministic, seed=seed

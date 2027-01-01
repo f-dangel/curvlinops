@@ -51,6 +51,8 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         | Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
         loss_func: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
         progressbar: bool = False,
+        check_deterministic: bool | None = None,
+        seed: int = 2_147_483_647,
         fisher_type: str = FisherType.MC,
         mc_samples: int = 1,
         kfac_approx: str = KFACType.EXPAND,
@@ -70,6 +72,14 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             loss_func: The loss function.
             progressbar: Whether to show a progress bar when computing the Kronecker
                 factors. Defaults to ``False``.
+            check_deterministic: Whether to check that the data and model are
+                deterministic, which makes additional passes over the data. If
+                ``None`` (default), the check runs and a warning points out its
+                cost. Pass ``True`` to run it without the warning, or ``False``
+                to skip it once you have verified that your model and data are
+                deterministic.
+            seed: The seed for the random number generator used to draw labels
+                from the model's predictive distribution. Defaults to ``2147483647``.
             fisher_type: The type of Fisher/GGN to approximate.
                 If ``FisherType.TYPE2``, the exact Hessian of the loss w.r.t. the model
                 outputs is used. This requires as many backward passes as the model
@@ -130,6 +140,8 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
                 f"Supported: {self._SUPPORTED_KFAC_APPROX}."
             )
 
+        self._default_check_deterministic = check_deterministic
+        self._default_seed = self._seed = seed
         self._separate_weight_and_bias = separate_weight_and_bias
         self._fisher_type = fisher_type
         self._mc_samples = mc_samples
@@ -146,7 +158,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         check_deterministic: bool | None = None,
-        seed: int = 2_147_483_647,
+        seed: int | None = None,
     ) -> tuple:
         """Compute the Kronecker factors at the given parameter values and data.
 
@@ -156,20 +168,18 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             data: A data loader containing the data of the Fisher/GGN. All batches
                 must have the same number of target entries per data point, for
                 instance the same sequence length.
-            check_deterministic: Whether to check that the data and model are
-                deterministic, which makes additional passes over the data. If
-                ``None`` (default), the check runs and a warning points out its
-                cost. Pass ``True`` to run it without the warning, or ``False``
-                to skip it once you have verified that your model and data are
-                deterministic.
-            seed: The seed for the random number generator used to draw labels
-                from the model's predictive distribution. Defaults to ``2147483647``.
+            check_deterministic: Replaces the constructor's ``check_deterministic``
+                in this call. ``None`` (default) keeps it.
+            seed: Replaces the constructor's ``seed`` in this call. ``None``
+                (default) keeps it.
 
         Returns:
             The backend's result, see its ``_compute``.
         """
+        if check_deterministic is None:
+            check_deterministic = self._default_check_deterministic
         self._set_params_and_data(params, data, check_deterministic)
-        self._seed = seed
+        self._seed = self._default_seed if seed is None else seed
         return self._compute()
 
     def _compute(
