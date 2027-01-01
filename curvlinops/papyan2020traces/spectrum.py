@@ -10,15 +10,7 @@ from math import log, sqrt
 
 from scipy.linalg import eigh_tridiagonal
 from scipy.sparse.linalg import eigsh
-from torch import (
-    Tensor,
-    as_tensor,
-    diag_embed,
-    linspace,
-    randn,
-    zeros,
-    zeros_like,
-)
+from torch import Tensor, as_tensor, diag_embed, linspace, randn, zeros, zeros_like
 from torch.distributions import Normal
 from torch.linalg import eigh, vector_norm
 

@@ -75,8 +75,7 @@ def make_ggn_vector_product(
 
 
 def make_batch_ggn_vector_product(
-    f: Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
-    loss_func: Module,
+    f: Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor], loss_func: Module
 ) -> Callable[
     [dict[str, Tensor], Tensor | MutableMapping, tuple, dict[str, Tensor]],
     dict[str, Tensor],

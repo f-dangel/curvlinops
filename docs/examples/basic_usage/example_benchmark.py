@@ -32,9 +32,7 @@ from benchmark_utils import (
     figpath,
     save_environment_info,
 )
-from benchmark_utils import (
-    PROBLEM_STRS as ALL_PROBLEM_STRS,
-)
+from benchmark_utils import PROBLEM_STRS as ALL_PROBLEM_STRS
 from matplotlib.patches import Patch
 from torch import cuda
 from tueplots import bundles
@@ -250,12 +248,7 @@ def visualize_precompute_benchmark(
     if has_compiled:
         handles.append(Patch(facecolor="black", alpha=0.5))
         legend_labels.append("Compiled")
-    fig.legend(
-        handles,
-        legend_labels,
-        loc="outside lower center",
-        ncol=3,
-    )
+    fig.legend(handles, legend_labels, loc="outside lower center", ncol=3)
     return fig, ax
 
 
@@ -272,8 +265,7 @@ for problem_str, device_str in product(PROBLEM_STRS, DEVICE_STRS):
     with plt.rc_context(plot_config):
         fig, ax = visualize_matvec_benchmark(bench, MATVEC_LINOP_STRS)
         plt.savefig(
-            figpath(problem_str, device_str, metric="time_matvec"),
-            bbox_inches="tight",
+            figpath(problem_str, device_str, metric="time_matvec"), bbox_inches="tight"
         )
 
 # %%

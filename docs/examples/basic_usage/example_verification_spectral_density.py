@@ -13,15 +13,7 @@ from shutil import which
 
 import matplotlib.pyplot as plt
 from scipy.sparse.linalg import eigsh
-from torch import (
-    Tensor,
-    as_tensor,
-    linspace,
-    logspace,
-    manual_seed,
-    randn,
-    zeros,
-)
+from torch import Tensor, as_tensor, linspace, logspace, manual_seed, randn, zeros
 from torch.distributions import Pareto
 from torch.linalg import eigh
 from tueplots import bundles

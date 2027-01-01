@@ -37,11 +37,7 @@ from typing import Any
 
 from torch import Tensor, cat
 
-from curvlinops.kfac_utils import (
-    KFACType,
-    extract_averaged_patches,
-    extract_patches,
-)
+from curvlinops.kfac_utils import KFACType, extract_averaged_patches, extract_patches
 
 
 def input_to_weight_sharing_format(
@@ -197,7 +193,4 @@ def compute_loss_correction(
     denominator = num_per_example_loss_terms
     if n_data is not None:
         denominator *= n_data
-    return {
-        "sum": 1.0,
-        "mean": num_loss_terms**2 / denominator,
-    }[loss_reduction]
+    return {"sum": 1.0, "mean": num_loss_terms**2 / denominator}[loss_reduction]

@@ -8,12 +8,7 @@ from torch import Tensor, manual_seed, rand_like
 from torch.nn import Module, MSELoss
 
 import test.utils
-from test.cases import (
-    CASES,
-    CNN_CASES,
-    INV_CASES,
-    NON_DETERMINISTIC_CASES,
-)
+from test.cases import CASES, CNN_CASES, INV_CASES, NON_DETERMINISTIC_CASES
 from test.kfac_cases import (
     KFAC_EXACT_CASES,
     KFAC_EXACT_ONE_DATUM_CASES,

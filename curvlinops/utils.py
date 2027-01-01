@@ -276,8 +276,7 @@ def make_functional_loss(loss_func: Module) -> Callable[[Tensor, tuple], Tensor]
 
 
 def make_functional_flattened_model_and_loss(
-    f: Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
-    loss_func: Module,
+    f: Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor], loss_func: Module
 ) -> tuple[
     Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
     Callable[[Tensor, tuple], Tensor],

@@ -419,11 +419,7 @@ def test_bias_through_reused_transparent_node_not_matched():
 
 
 @mark.parametrize("bias", [True, False], ids=["bias", "no_bias"])
-@mark.parametrize(
-    "x_shape",
-    [(2, 8, 5), (2, 4, 8, 5)],
-    ids=["3D", "4D"],
-)
+@mark.parametrize("x_shape", [(2, 8, 5), (2, 4, 8, 5)], ids=["3D", "4D"])
 def test_fully_connected_higher_dim_input(x_shape: tuple[int, ...], bias: bool):
     """Test with_param_io preserves original input shape for >2D Linear inputs.
 

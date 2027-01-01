@@ -22,8 +22,7 @@ from curvlinops.kfac_utils import KFACType
 
 
 def _build_param_groups_from_io(
-    io_param_names: dict[str, dict[str, str]],
-    separate_weight_and_bias: bool,
+    io_param_names: dict[str, dict[str, str]], separate_weight_and_bias: bool
 ) -> tuple[list[ParamGroup], dict[ParamGroupKey, list[str]]]:
     """Build parameter groups and IO-layer mapping from IO collector detections.
 

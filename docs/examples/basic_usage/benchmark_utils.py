@@ -10,14 +10,7 @@ from os import makedirs, path
 import requests
 import torch
 from torch import Tensor, cuda, rand, randint, stack, zeros_like
-from torch.nn import (
-    CrossEntropyLoss,
-    Linear,
-    Module,
-    Parameter,
-    ReLU,
-    Sequential,
-)
+from torch.nn import CrossEntropyLoss, Linear, Module, Parameter, ReLU, Sequential
 from torch.nn.attention import SDPBackend, sdpa_kernel
 from torchvision.models import ResNet50_Weights, resnet18, resnet50
 
@@ -91,11 +84,7 @@ _KFAC_LIKE = {
 # Linear operators that use JVPs need to handle attention differently because
 # PyTorch's efficient attention does not implement double-backward yet.
 # See https://github.com/pytorch/pytorch/issues/116350
-HAS_JVP = (
-    HessianLinearOperator,
-    GGNLinearOperator,
-    EFLinearOperator,
-)
+HAS_JVP = (HessianLinearOperator, GGNLinearOperator, EFLinearOperator)
 
 # Linop category sets for precompute sub-phase dispatch
 _IS_EKFAC = {
@@ -106,12 +95,7 @@ _IS_EKFAC = {
 }
 _IS_KFAC_INVERSE_HOOKS = {"KFAC inverse (hooks)"}
 _IS_KFAC_INVERSE_FX = {"KFAC inverse (fx)"}
-_IS_FX = {
-    "KFAC (fx)",
-    "KFAC inverse (fx)",
-    "EKFAC (fx)",
-    "EKFAC inverse (fx)",
-}
+_IS_FX = {"KFAC (fx)", "KFAC inverse (fx)", "EKFAC (fx)", "EKFAC inverse (fx)"}
 
 # Short display names for plots (internal strings stay unchanged for data compatibility)
 _DISPLAY_REPLACEMENTS = [
@@ -175,10 +159,7 @@ def reference_benchpath(problem_str: str, device_str: str) -> str:
 
 
 def benchpath(
-    linop_str: str,
-    problem_str: str,
-    device_str: str,
-    op_str: str | None = None,
+    linop_str: str, problem_str: str, device_str: str, op_str: str | None = None
 ) -> str:
     """Get the path to save benchmark results.
 
@@ -244,8 +225,7 @@ def add_gradient_reference(ax, reference: float):
     """
     ax.axvline(reference, color="black", linestyle="--")
     ax.secondary_xaxis(
-        "top",
-        functions=(lambda x: x / reference, lambda x: x * reference),
+        "top", functions=(lambda x: x / reference, lambda x: x * reference)
     ).set_xlabel("Relative to gradient computation")
 
 

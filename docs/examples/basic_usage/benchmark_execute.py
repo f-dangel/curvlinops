@@ -579,9 +579,7 @@ def setup_computer(
     """
     num_data = sum(X.shape[0] for (X, _) in data)
     kwargs = dict(
-        check_deterministic=False,
-        num_data=num_data,
-        separate_weight_and_bias=False,
+        check_deterministic=False, num_data=num_data, separate_weight_and_bias=False
     )
     computer_cls = {
         "EKFAC (hooks)": HooksEKFACComputer,
@@ -628,9 +626,7 @@ def make_precompute_phases(  # noqa: C901
     """
     num_data = sum(X.shape[0] for (X, _) in data)
     common_kwargs = dict(
-        check_deterministic=False,
-        num_data=num_data,
-        separate_weight_and_bias=False,
+        check_deterministic=False, num_data=num_data, separate_weight_and_bias=False
     )
 
     if linop_str in _IS_EKFAC and linop_str not in _IS_FX:
@@ -866,10 +862,7 @@ if __name__ == "__main__":
         required=True,
     )
     parser.add_argument(
-        "--device",
-        type=str,
-        help="The device to benchmark.",
-        required=True,
+        "--device", type=str, help="The device to benchmark.", required=True
     )
     parser.add_argument(
         "--reference",

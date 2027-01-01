@@ -111,11 +111,7 @@ def _assert_io_unflattened_reconstructs_ggn(
 
 def test_kfac_io_unflattened_reconstructs_ggn(
     case: tuple[
-        Module,
-        Module,
-        dict[str, Tensor],
-        Iterable[tuple[Tensor, Tensor]],
-        object,
+        Module, Module, dict[str, Tensor], Iterable[tuple[Tensor, Tensor]], object
     ],
 ):
     """IO collector with ``intermediate_as_batch=False`` reconstructs the GGN.
