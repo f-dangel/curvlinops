@@ -5,11 +5,9 @@ from __future__ import annotations
 from collections import UserDict
 from collections.abc import Callable, Iterator, MutableMapping
 from contextlib import contextmanager
-from math import sqrt
 
 from einops import einsum
 from torch import Tensor, autograd
-from torch.nn import CrossEntropyLoss
 
 from curvlinops._checks import _register_userdict_as_pytree
 from curvlinops.computers._base import ParamGroup, ParamGroupKey, _BaseKFACComputer
@@ -109,7 +107,7 @@ class LayerIO:
         self._output_check_fn = output_check_fn
 
         self._grad_outputs_computer = _BaseKFACComputer._set_up_grad_outputs_computer(
-            loss_func, fisher_type, mc_samples
+            loss_func, fisher_type, mc_samples, intermediate_as_batch
         )
 
         if isinstance(X_example, UserDict):
@@ -158,32 +156,11 @@ class LayerIO:
         if self.fisher_type == FisherType.FORWARD_ONLY:
             return layer_inputs, {}
 
-        if self._intermediate_as_batch:
-            # ``CrossEntropyLoss`` expects class dim second; other losses last.
-            if isinstance(self._loss_func, CrossEntropyLoss):
-                output_for_grad = output.movedim(1, -1).flatten(0, -2)
-                y_for_grad = y.flatten()
-            else:
-                output_for_grad = output.flatten(0, -2)
-                y_for_grad = y.flatten(0, -2)
-        else:
-            output_for_grad, y_for_grad = output, y
-
-        grad_outputs = self._grad_outputs_computer(
-            output_for_grad.detach(), y_for_grad, None
-        )
-        # Equivalent to the hooks backend's two-step scaling: combining both
-        # into a single ``1/sqrt(N)`` per vector squares to the same ``1/N``
-        # on ``ggT``.
-        mean_scale = 1.0 / sqrt(output_for_grad.shape[0])
-        grad_outputs.mul_({"sum": 1.0, "mean": mean_scale}[self._loss_func.reduction])
+        grad_outputs = self._grad_outputs_computer(output, y, None)
 
         io_layer_names, output_tensors = zip(*layer_outputs.items())
         layer_output_grads_list = autograd.grad(
-            output_for_grad,
-            output_tensors,
-            grad_outputs=grad_outputs,
-            is_grads_batched=True,
+            output, output_tensors, grad_outputs=grad_outputs, is_grads_batched=True
         )
         layer_output_grads = dict(zip(io_layer_names, layer_output_grads_list))
         return layer_inputs, layer_output_grads

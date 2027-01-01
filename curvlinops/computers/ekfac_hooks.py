@@ -330,9 +330,7 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
         num_terms = None  # number of per-example loss terms
         for X, y in self._loop_over_data(desc="Eigenvalue correction"):
             num_terms = self._get_num_per_example_loss_terms(X, y, num_terms)
-            output = self._model_module(X)
-            output, y = self._rearrange_for_larger_than_2d_output(output, y)
-            self._compute_loss_and_backward(output, y, num_terms)
+            self._forward_and_backward(X, y)
 
         # clean up
         for handle in hook_handles:
