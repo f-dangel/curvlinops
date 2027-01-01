@@ -302,8 +302,8 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
         Returns:
             Dictionary containing corrected eigenvalues for each module.
         """
-        # Create empty dictionary that the hooks populate for each batch
-        eigcorrs: dict[ParamGroupKey, Tensor] = {}
+        # Create empty dictionary to be populated by hooks
+        corrected_eigenvalues: dict[ParamGroupKey, Tensor] = {}
 
         # install forward hooks
         hook_handles: list[RemovableHandle] = []
@@ -319,7 +319,7 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
                         group=group,
                         input_covariances_eigenvectors=input_covariances_eigenvectors,
                         gradient_covariances_eigenvectors=gradient_covariances_eigenvectors,
-                        corrected_eigenvalues=eigcorrs,
+                        corrected_eigenvalues=corrected_eigenvalues,
                     )
                 )
             )
@@ -327,11 +327,13 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
         self._generator = _seed_generator(self._generator, self.device, self._seed)
 
         # loop over data set, computing the corrected eigenvalues
-        corrected_eigenvalues: dict[ParamGroupKey, Tensor] = {}
+        # As for the Kronecker factors: down-weight the previous batches for the
+        # running average, then the hooks add the current batch with its weight
+        average = self._loss_func.reduction == "mean"
         for X, y, weight in self._loop_over_data(desc="Eigenvalue correction"):
-            self._forward_and_backward(X, y)
-            self._accumulate_(corrected_eigenvalues, eigcorrs, weight)
-            eigcorrs.clear()
+            for eigenvalues in corrected_eigenvalues.values() if average else []:
+                eigenvalues.mul_(1 - weight)
+            self._forward_and_backward(X, y, weight)
 
         # clean up
         for handle in hook_handles:

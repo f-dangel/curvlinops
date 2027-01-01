@@ -146,7 +146,7 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Internal
 
-- KFAC and EKFAC accumulate batches with the shared helper:
+- KFAC and EKFAC accumulate batches with the weight from the data loop:
   - hooks backend ([PR](https://github.com/f-dangel/curvlinops/pull/330))
   - `make_fx` backend ([PR](https://github.com/f-dangel/curvlinops/pull/329))
 
