@@ -202,7 +202,7 @@ class GGNDiagonalComputer(_EmpiricalRiskMixin):
         ``vmap``.
         """
         super()._check_deterministic()
-        X, _ = next(self._loop_over_data())
+        X, _, _ = next(self._loop_over_data())
         _check_supports_batched_and_unbatched_inputs(
             X, partial(self._model_func, self._params)
         )
@@ -226,10 +226,9 @@ class GGNDiagonalComputer(_EmpiricalRiskMixin):
         result = {k: zeros_like(p) for k, p in self._params.items()}
 
         mode_str = "exact" if self._mc_samples == 0 else "mc"
-        for X, y in self._loop_over_data(desc=f"GGN diagonal ({mode_str})"):
+        desc = f"GGN diagonal ({mode_str})"
+        for X, y, weight in self._loop_over_data(desc=desc):
             batch_result = batch_ggn_diagonal_func(self._params, X, y, generator)
-            normalization_factor = self._get_normalization_factor(X, y)
-            for k in result:
-                result[k].add_(batch_result[k], alpha=normalization_factor)
+            self._accumulate_(result, batch_result, weight)
 
         return result

@@ -156,7 +156,7 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
         """
         traced_fns: dict[int, Callable] = {}
         mapping: list[ParamGroup] | None = None
-        for X, y in self._loop_over_data(desc="Eigencorrection tracing"):
+        for X, y, _ in self._loop_over_data(desc="Eigencorrection tracing"):
             bs = self._batch_size_fn(X)
             if bs in traced_fns:
                 continue
@@ -206,7 +206,7 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
         # the seed from the caller's global RNG state.
         seed = self._seed if self._fisher_type == FisherType.MC else None
         with fork_rng_with_seed(seed), no_grad():
-            for X, y in self._loop_over_data(desc="Eigenvalue correction"):
+            for X, y, _ in self._loop_over_data(desc="Eigenvalue correction"):
                 batch_size = self._batch_size_fn(X)
                 eigcorrs = eigencorrection_fns[batch_size](
                     self._params, X, y, input_covariances, gradient_covariances
