@@ -107,7 +107,7 @@ class _EmpiricalRiskMixin:
         self,
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
-        check_deterministic: bool | None = None,
+        check_deterministic: bool | None,
     ):
         """Set the parameter values and the data, and run the determinism check.
 
