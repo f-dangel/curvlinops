@@ -26,12 +26,6 @@ class KFOCLinearOperator(KFACLinearOperator):
     to their joint sign, which is chosen such that both are positive
     semi-definite. The factors are symmetrized.
 
-    .. warning::
-       Beyond the sign, PSD-ness of :math:`\mathbf{S}_1`,
-       :math:`\mathbf{S}_2` is not enforced or checked. Verify before using
-       KFOC factors with routines that assume it (e.g., ``inverse``,
-       ``eigh``, ``logdet``).
-
     Scope:
         - Single-batch data only (``len(list(data)) == 1``).
         - ``fisher_type`` in ``{FisherType.TYPE2, FisherType.MC}``.
