@@ -7,7 +7,7 @@ exercise ``LayerIO`` transitively through ``MakeFxKFACComputer``.
 
 from pytest import raises
 from torch import manual_seed, randint, randn
-from torch.nn import CrossEntropyLoss, Linear, MSELoss, Sequential
+from torch.nn import CrossEntropyLoss, Linear, Sequential
 
 from curvlinops.computers.io_collector import LayerIO
 from curvlinops.kfac_utils import FisherType
@@ -52,23 +52,6 @@ def test_enable_param_grads_preserves_requires_grad():
     assert not params["1.bias"].requires_grad
     assert params["0.bias"].requires_grad
     assert params["1.weight"].requires_grad
-
-
-def test_empirical_rejects_intermediate_as_batch_false():
-    """Constructor raises for the unsupported EMPIRICAL + intermediate_as_batch=False combo."""
-    model_func, loss, params = _setup_mlp()
-    with raises(
-        ValueError,
-        match="intermediate_as_batch=False is not supported with FisherType.EMPIRICAL",
-    ):
-        LayerIO(
-            model_func,
-            MSELoss(),
-            params,
-            randn(4, 6),
-            fisher_type=FisherType.EMPIRICAL,
-            intermediate_as_batch=False,
-        )
 
 
 def test_forward_only_per_sample_grads_raises():

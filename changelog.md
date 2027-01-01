@@ -98,6 +98,13 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Fixed/Removed
 
+- Fix `KFACLinearOperator` with `FisherType.TYPE2` for models with several
+  predictions per data point, like a sequence. It was wrong if the predictions
+  of a data point depend on each other's positions inside the model, or with
+  `KFACType.REDUCE`. It now backpropagates one vector per output entry of a
+  data point, which makes it the limit of `FisherType.MC` for many samples
+  ([PR](https://github.com/f-dangel/curvlinops/pull/331))
+
 - **Backward-incompatible:** Remove the `num_data` argument of
   `HessianLinearOperator`, `GGNLinearOperator`, `GGNDiagonalLinearOperator`,
   `EFLinearOperator`, `KFACLinearOperator`, `EKFACLinearOperator`,

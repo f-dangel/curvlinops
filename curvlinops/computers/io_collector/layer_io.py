@@ -54,21 +54,11 @@ class LayerIO:
             :attr:`KFACType.EXPAND`.
         separate_weight_and_bias: Whether to treat weights and biases as
             separate parameter groups. Defaults to ``True``.
-        intermediate_as_batch: Whether to flatten the model output's
-            intermediate (non-batch, non-class) axes into the batch axis when
-            forming ``grad_outputs``. ``True`` (default) reproduces
-            KFAC-expand. ``False`` keeps the intermediate axes separate
-            (consumed by KFOC). Not supported with
-            :attr:`FisherType.EMPIRICAL`.
         output_check_fn: Optional callback ``(output, y) -> object`` invoked
             inside :meth:`populate` (and therefore inside the ``make_fx``
             trace) right after the model output is computed. Raise inside
             the callback to reject unsupported output/target shapes. The
             return value is ignored.
-
-    Raises:
-        ValueError: If ``intermediate_as_batch=False`` is combined with
-            :attr:`FisherType.EMPIRICAL`.
     """
 
     def __init__(
@@ -81,33 +71,19 @@ class LayerIO:
         mc_samples: int = 1,
         kfac_approx: str = KFACType.EXPAND,
         separate_weight_and_bias: bool = True,
-        intermediate_as_batch: bool = True,
         output_check_fn: Callable[[Tensor, Tensor], object] | None = None,
     ):
-        """Bootstrap shape-independent metadata and trace the ``io_fn``.
-
-        Raises:
-            ValueError: If ``intermediate_as_batch=False`` is combined with
-                :attr:`FisherType.EMPIRICAL`.
-        """
-        if not intermediate_as_batch and fisher_type == FisherType.EMPIRICAL:
-            raise ValueError(
-                "intermediate_as_batch=False is not supported with "
-                "FisherType.EMPIRICAL because the per-datum loss helper "
-                "assumes a 1d prediction shape."
-            )
-
+        """Bootstrap shape-independent metadata and trace the ``io_fn``."""
         self._model_func = model_func
         self._loss_func = loss_func
         self.fisher_type = fisher_type
         self._mc_samples = mc_samples
         self.kfac_approx = kfac_approx
         self._separate_weight_and_bias = separate_weight_and_bias
-        self._intermediate_as_batch = intermediate_as_batch
         self._output_check_fn = output_check_fn
 
         self._grad_outputs_computer = _BaseKFACComputer._set_up_grad_outputs_computer(
-            loss_func, fisher_type, mc_samples, intermediate_as_batch
+            loss_func, fisher_type, mc_samples
         )
 
         if isinstance(X_example, UserDict):
