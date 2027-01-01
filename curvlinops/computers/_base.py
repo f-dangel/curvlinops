@@ -353,9 +353,8 @@ class _EKFACMixin:
             ValueError: If the Fisher is empirical, and the output is not 2d or
                 y is not 1d/2d.
         """
-        if self._fisher_type != FisherType.EMPIRICAL:
-            return
-        if output.ndim != 2 or y.ndim not in {1, 2}:
+        is_2d = output.ndim == 2 and y.ndim in {1, 2}
+        if self._fisher_type == FisherType.EMPIRICAL and not is_2d:
             raise ValueError(
                 "Only 2d output and 1d/2d target are supported for EKFAC with "
                 f"FisherType.EMPIRICAL. Got {output.ndim=} and {y.ndim=}."
