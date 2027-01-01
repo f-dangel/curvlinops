@@ -40,14 +40,8 @@ def gradient_and_loss(
     Returns:
         Tuple of (gradient, loss) accumulated over the full data set.
     """
-    mixin = _EmpiricalRiskMixin(
-        model_func,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
-        check_deterministic=False,
-    )
+    mixin = _EmpiricalRiskMixin(model_func, loss_func, batch_size_fn=batch_size_fn)
+    mixin._set_params_and_data(params, data, check_deterministic=False)
     return mixin._gradient_and_loss()
 
 
