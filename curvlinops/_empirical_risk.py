@@ -159,7 +159,7 @@ class _EmpiricalRiskMixin:
             return num_data
         return sum(
             self._batch_size_fn(X)
-            for X, _ in self._loop_over_data(desc="data_statistics")
+            for X, _, _ in self._loop_over_data(desc="data_statistics")
         )
 
     def _check_deterministic(self, rtol: float = 5e-5, atol: float = 1e-6):
@@ -296,7 +296,7 @@ class _EmpiricalRiskMixin:
 
     def _loop_over_data(
         self, desc: str | None = None
-    ) -> Iterable[tuple[Tensor | MutableMapping, Tensor]]:
+    ) -> Iterator[tuple[Tensor | MutableMapping, Tensor, float]]:
         """Yield batches of the data set, loaded to the correct device.
 
         Args:
@@ -304,7 +304,8 @@ class _EmpiricalRiskMixin:
                 disabled.
 
         Yields:
-            Mini-batches ``(X, y)``.
+            Mini-batches ``(X, y)`` and their weight for :meth:`_accumulate_`, which
+            is the batch's share of the data points seen so far (including the batch).
 
         Raises:
             ValueError: If a batch's number of target entries is not divisible by
@@ -325,7 +326,7 @@ class _EmpiricalRiskMixin:
         # We assume that looping over batches equals one pass on the stacked batches.
         # This requires the same number of target entries per data point (e.g. the
         # same sequence length) in all batches.
-        previous = None
+        previous, num_data = None, 0
         for X, y in data_iter:
             if isinstance(X, Tensor):
                 X = X.to(dev)
@@ -345,24 +346,6 @@ class _EmpiricalRiskMixin:
                 )
             previous = per_datum
 
-            yield (X, y)
-
-    def _loop_over_data_and_weights(
-        self, desc: str | None = None
-    ) -> Iterator[tuple[Tensor | MutableMapping, Tensor, float]]:
-        """Yield batches of the data set, each with its weight for :meth:`_accumulate_`.
-
-        Args:
-            desc: Description for the progress bar. Will be ignored if progressbar is
-                disabled.
-
-        Yields:
-            Mini-batches ``(X, y)`` and their weight, which is the batch's share of
-            the data points seen so far (including the batch).
-        """
-        num_data = 0
-        for X, y in self._loop_over_data(desc=desc):
-            batch_size = self._batch_size_fn(X)
             num_data += batch_size
             yield X, y, batch_size / num_data
 
@@ -384,9 +367,9 @@ class _EmpiricalRiskMixin:
         Args:
             total: The quantity accumulated over the previous batches. A tensor,
                 or a list or dictionary of tensors. Tensors must be zero before the
-                first batch. Entries that are missing in a dictionary are set.
+                first batch.
             batch: The batch's quantity. Has the same structure as ``total``.
-            weight: The batch's weight from :meth:`_loop_over_data_and_weights`.
+            weight: The batch's weight from :meth:`_loop_over_data`.
             average: Whether to average or to sum. If ``None`` (default), average
                 if the loss function uses ``reduction='mean'``.
         """
@@ -399,10 +382,7 @@ class _EmpiricalRiskMixin:
             total.add_(batch)
         elif isinstance(total, dict):
             for key, value in batch.items():
-                if key in total:
-                    self._accumulate_(total[key], value, weight, average)
-                else:
-                    total[key] = value
+                self._accumulate_(total[key], value, weight, average)
         else:
             for total_entry, batch_entry in zip(total, batch):
                 self._accumulate_(total_entry, batch_entry, weight, average)
@@ -464,7 +444,7 @@ class _EmpiricalRiskMixin:
 
         loss_and_grad_fn = grad_and_value(loss_fn, has_aux=True)
 
-        for X, y in self._loop_over_data(desc=desc):
+        for X, y, _ in self._loop_over_data(desc=desc):
             if self._loss_func is None:
                 prediction = self._model_func(self._params, X).detach()
                 yield (X, y), prediction, None, None
@@ -497,7 +477,7 @@ class _EmpiricalRiskMixin:
         params_list = list(self._params.values())
 
         with _enable_requires_grad(params_list):
-            for X, y in self._loop_over_data(desc="gradient_and_loss"):
+            for X, y, _ in self._loop_over_data(desc="gradient_and_loss"):
                 normalization_factor = self._get_normalization_factor(X, y)
                 prediction = self._model_func(self._params, X)
                 loss = self._loss_func(prediction, y).mul_(normalization_factor)

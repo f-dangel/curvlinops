@@ -327,7 +327,7 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
         self._generator = _seed_generator(self._generator, self.device, self._seed)
 
         # loop over data set, computing the corrected eigenvalues
-        for X, y in self._loop_over_data(desc="Eigenvalue correction"):
+        for X, y, _ in self._loop_over_data(desc="Eigenvalue correction"):
             self._forward_and_backward(X, y)
 
         # clean up

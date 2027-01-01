@@ -128,7 +128,7 @@ class MakeFxKFACComputer(_BaseKFACComputer):
         """
         traced_fns: dict[int, Callable] = {}
         mapping: list[ParamGroup] | None = None
-        for X, y in self._loop_over_data(desc="FX tracing"):
+        for X, y, _ in self._loop_over_data(desc="FX tracing"):
             bs = self._batch_size_fn(X)
             if bs in traced_fns:
                 continue
@@ -189,7 +189,7 @@ class MakeFxKFACComputer(_BaseKFACComputer):
         # make_fx; disabling the outer autograd avoids retaining intermediates.
         seed = self._seed if self._fisher_type == FisherType.MC else None
         with fork_rng_with_seed(seed), no_grad():
-            for X, y in self._loop_over_data(desc="KFAC matrices"):
+            for X, y, _ in self._loop_over_data(desc="KFAC matrices"):
                 batch_size = self._batch_size_fn(X)
                 input_covs, gradient_covs = traced_fns[batch_size](self._params, X, y)
 

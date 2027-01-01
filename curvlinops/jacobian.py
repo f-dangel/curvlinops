@@ -203,7 +203,7 @@ class JacobianLinearOperator(CurvatureLinearOperator):
         # Apply mini-batch Jacobians and collect results
         M_dict = dict(zip(self._params.keys(), M))
         JM = []
-        for X, _ in self._loop_over_data(desc="_matmat"):
+        for X, _, _ in self._loop_over_data(desc="_matmat"):
             JM.append(self._mp(self._params, X, M_dict))
 
         # concatenate over batches
@@ -331,7 +331,7 @@ class TransposedJacobianLinearOperator(CurvatureLinearOperator):
             JTM[name] = zeros_like(p).unsqueeze(-1).repeat(*repeat)
 
         processed = 0
-        for X, _ in self._loop_over_data(desc="_matmat"):
+        for X, _, _ in self._loop_over_data(desc="_matmat"):
             processing = self._batch_size_fn(X)
             start, end = processed, processed + processing
 

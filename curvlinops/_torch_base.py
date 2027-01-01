@@ -937,7 +937,7 @@ class CurvatureLinearOperator(_EmpiricalRiskMixin, PyTorchLinearOperator):
         """
         AM = [zeros_like(m) for m in M]
 
-        for X, y, weight in self._loop_over_data_and_weights(desc="_matmat"):
+        for X, y, weight in self._loop_over_data(desc="_matmat"):
             self._accumulate_(AM, self._matmat_batch(X, y, M), weight)
 
         return AM

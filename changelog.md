@@ -144,8 +144,7 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 ### Internal
 
 - Matrix-vector products and the GGN diagonal accumulate batches with one
-  shared helper. With `reduction="mean"` it keeps a running average, which does
-  not grow with the number of data points
+  shared helper
   ([PR](https://github.com/f-dangel/curvlinops/pull/328))
 
 - The KFAC computers no longer flatten the model output. Both backends call one
