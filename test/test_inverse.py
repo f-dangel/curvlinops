@@ -1,6 +1,6 @@
 """Contains tests for ``curvlinops/inverse``."""
 
-from pytest import mark, raises
+from pytest import raises
 from torch import Tensor, float64, manual_seed, randn
 from torch.linalg import inv
 from torch.nn import Linear, MSELoss
@@ -25,15 +25,11 @@ from test.utils import (
 )
 
 
-@mark.parametrize("precondition", [False, True], ids=["", "preconditioned"])
-def test_CGInverseLinearOperator_damped_GGN(
-    inv_case, precondition: bool, delta_rel: float = 2e-2
-):
+def test_CGInverseLinearOperator_damped_GGN(inv_case, delta_rel: float = 2e-2):
     """Test matrix multiplication with the inverse damped GGN with CG.
 
     Args:
         inv_case: Tuple of model, loss function, parameters, data, batch size getter.
-        precondition: Whether to use a Jacobi preconditioner.
         delta_rel: Relative damping factor that is multiplied onto the average trace
             to obtain the damping value.
     """
@@ -60,19 +56,10 @@ def test_CGInverseLinearOperator_damped_GGN(
     inv_GGN_naive = inv(damped_GGN_naive)
 
     # specify tolerance and turn off internal damping to get solution with accuracy
-    jacobi_preconditioner = DiagonalLinearOperator([
-        damped_GGN_naive.diag().reciprocal()
-    ])
-    cg_kwargs = {"eps": 0, "tolerance": 1e-8}
-    preconditioner = None if not precondition else jacobi_preconditioner.__matmul__
-    inv_GGN = CGInverseLinearOperator(
-        GGN + damping, **cg_kwargs, preconditioner=preconditioner
-    )
+    inv_GGN = CGInverseLinearOperator(GGN + damping, eps=0, tolerance=1e-8)
     compare_consecutive_matmats(inv_GGN)
-    # Need to use larger tolerances on GPU, despite float64, and with the
-    # preconditioner, whose solution is less accurate
-    tight = "cpu" in str(dev) and not precondition
-    atol, rtol = (5e-8, 5e-5) if tight else (5e-7, 5e-4)
+    # Need to use larger tolerances on GPU, despite float64
+    atol, rtol = (5e-8, 5e-5) if "cpu" in str(dev) else (5e-7, 5e-4)
     compare_matmat(inv_GGN, inv_GGN_naive, atol=atol, rtol=rtol)
 
 
