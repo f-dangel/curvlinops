@@ -135,8 +135,8 @@ def _top_rank_one_kron_factors(per_sample_grads: Tensor) -> tuple[Tensor, Tensor
         Tuple ``(S_1, S_2)`` with shapes ``(d_out, d_out)`` and
         ``(d_in, d_in)`` such that ``S_1 (otimes) S_2`` is the best
         Frobenius rank-one Kronecker approximation of :math:`\mathbf{G}`.
-        Factors come straight from the SVD reshape: not symmetrized,
-        sign-normalized, or PSD-projected.
+        Their joint sign is chosen such that the trace of ``S_1`` is
+        non-negative. Factors are not symmetrized or PSD-projected.
 
     Raises:
         ArpackError: If ``svds`` fails for a reason other than the
@@ -169,6 +169,10 @@ def _top_rank_one_kron_factors(per_sample_grads: Tensor) -> tuple[Tensor, Tensor
     scale = sqrt(float(s[0]))
     S_1 = as_tensor(u[:, 0], **meta).reshape(d_out, d_out).mul_(scale)
     S_2 = as_tensor(vt[0], **meta).reshape(d_in, d_in).mul_(scale)
+    # Negating both factors keeps their Kronecker product. Choose the sign
+    # for which they are positive semi-definite
+    if S_1.trace() < 0:
+        S_1, S_2 = S_1.neg_(), S_2.neg_()
     return S_1, S_2
 
 

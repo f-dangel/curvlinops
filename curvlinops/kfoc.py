@@ -22,12 +22,15 @@ class KFOCLinearOperator(KFACLinearOperator):
         \lVert \mathbf{G} - \mathbf{S}_1 \otimes \mathbf{S}_2 \rVert_F,
 
     via the top singular pair of the block's Van Loan rearrangement
-    :math:`\mathcal{R}(\mathbf{G})`.
+    :math:`\mathcal{R}(\mathbf{G})`. The singular pair determines the factors up
+    to their joint sign, which is chosen such that both are positive
+    semi-definite.
 
     .. warning::
-       Symmetry and PSD-ness of :math:`\mathbf{S}_1`, :math:`\mathbf{S}_2`
-       are not enforced or checked. Verify before using KFOC factors with
-       routines that assume them (e.g., ``inverse``, ``eigh``, ``logdet``).
+       Beyond the sign, symmetry and PSD-ness of :math:`\mathbf{S}_1`,
+       :math:`\mathbf{S}_2` are not enforced or checked. Verify before using
+       KFOC factors with routines that assume them (e.g., ``inverse``,
+       ``eigh``, ``logdet``).
 
     Scope:
         - Single-batch data only (``len(list(data)) == 1``).

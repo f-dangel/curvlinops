@@ -17,6 +17,7 @@ from collections.abc import Iterable
 from pytest import mark, raises
 from torch import Tensor, float64, kron, manual_seed, rand, zeros
 from torch.autograd import grad
+from torch.linalg import eigvalsh
 from torch.linalg import svd as torch_svd
 from torch.nn import Linear, Module, MSELoss, Sequential
 
@@ -121,8 +122,12 @@ def _assert_kfoc_factors_match_dense_svd(case, fisher_type: FisherType):
             S_1_ref = scale * U[:, 0].reshape(d_out, d_out)
             S_2_ref = scale * Vh[0].reshape(d_in, d_in)
             K_l = K_canonical[offset : offset + n, offset : offset + n]
-            # Individual factor signs are joint-arbitrary, but their Kron product is not.
+            # The reference's joint sign is arbitrary, but its Kron product is not
             assert allclose_report(K_l, kron(S_1_ref, S_2_ref))
+            # KFOC chooses the joint sign such that both factors are PSD
+            for factor in block:
+                eigenvalues = eigvalsh(factor)  # in ascending order
+                assert eigenvalues[0] >= -1e-8 * eigenvalues[-1]
             offset += n
         else:  # bias-only block: single factor — exact GGN block
             n = block[0].shape[0]
