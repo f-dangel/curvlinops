@@ -17,6 +17,7 @@ and generalized to all linear layers with weight sharing in
 """
 
 from collections.abc import Callable, Iterable, MutableMapping
+from typing import Self
 
 from torch import Tensor
 from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, Module, MSELoss
@@ -230,6 +231,83 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
                 f"Invalid backend: {backend!r}. Supported: {tuple(cls._BACKENDS)}."
             )
         return cls._BACKENDS[backend](model_func, loss_func, **kwargs)
+
+    @classmethod
+    def from_computer(
+        cls,
+        computer: _BaseKFACComputer,
+        params: dict[str, Tensor],
+        data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
+        check_deterministic: bool | None = None,
+        seed: int | None = None,
+    ) -> Self:
+        """Create a linear operator with a computer from :meth:`computer`.
+
+        Use this to create several linear operators for one model, e.g. one per
+        training step. The computer keeps what it traced: with
+        ``backend="make_fx"``, the model is traced again only for a batch size
+        that the computer has not seen.
+
+        Apart from the batch size, ``params`` and ``data`` must have the same
+        format (names, shapes, data type, device) in every call. A trace also keeps
+        the model's behaviour at the time of tracing. If that changes, e.g. by
+        switching between training and evaluation mode, create a new computer.
+
+        Example:
+            >>> from torch import manual_seed, rand
+            >>> from torch.nn import Linear, MSELoss
+            >>> from curvlinops import KFACLinearOperator
+            >>>
+            >>> _ = manual_seed(0)  # make deterministic
+            >>> model, loss_func = Linear(4, 2), MSELoss()
+            >>> params = dict(model.named_parameters())
+            >>> kwargs = {"backend": "make_fx", "check_deterministic": False}
+            >>> # One data set per linear operator, e.g. the batch of a training step
+            >>> data_sets = [[(rand(8, 4), rand(8, 2))] for _ in range(3)]
+            >>>
+            >>> # Naive: every linear operator traces the model
+            >>> naive = [
+            ...     KFACLinearOperator(model, loss_func, params, data, **kwargs)
+            ...     for data in data_sets
+            ... ]
+            >>>
+            >>> # Efficient: the computer traces the model once
+            >>> computer = KFACLinearOperator.computer(model, loss_func, **kwargs)
+            >>> efficient = [
+            ...     KFACLinearOperator.from_computer(computer, params, data)
+            ...     for data in data_sets
+            ... ]
+            >>>
+            >>> # Both ways give the same linear operators
+            >>> v = rand(efficient[0].shape[1])
+            >>> all((K1 @ v).allclose(K2 @ v) for K1, K2 in zip(naive, efficient))
+            True
+
+        Args:
+            computer: The computer, created with :meth:`computer`.
+            params: The parameter values at which the Fisher/GGN is approximated.
+            data: A data loader containing the data of the Fisher/GGN.
+            check_deterministic: Replaces the computer's ``check_deterministic``
+                for this linear operator. ``None`` (default) keeps it.
+            seed: Replaces the computer's ``seed`` for this linear operator.
+                ``None`` (default) keeps it.
+
+        Returns:
+            The linear operator.
+
+        Raises:
+            ValueError: If the computer is not one of this linear operator's.
+        """
+        if type(computer) not in cls._BACKENDS.values():
+            raise ValueError(
+                f"Invalid computer: {type(computer).__name__}. "
+                f"Create it with {cls.__name__}.computer."
+            )
+        new = object.__new__(cls)
+        new._set_up(
+            computer, params, data, check_deterministic=check_deterministic, seed=seed
+        )
+        return new
 
     def _set_up(
         self,
