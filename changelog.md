@@ -25,17 +25,6 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Added/New
 
-- Add `KFOCLinearOperator` — Frobenius-optimal rank-one Kronecker
-  approximation of each per-layer GGN block, obtained via the top singular
-  pair of the block's Van Loan rearrangement (bias-only blocks store the
-  exact bias GGN). Subclasses `KFACLinearOperator` and reuses the inherited
-  matvec/inverse/eigh machinery; only the factor-computation step is
-  replaced. Scope: single-batch data, `fisher_type` in `{TYPE2, MC}`
-  (defaults to `MC`, mirroring `KFACLinearOperator`).
-  References: Schnaus, Lee, Triebel (BDL@NeurIPS 2021); Koroko et al. (arXiv:2201.10285)
-  ([PR](https://github.com/f-dangel/curvlinops/pull/299),
-  [PR](https://github.com/f-dangel/curvlinops/pull/305))
-
 - Add `LinearOperatorFactory` to create many `KFACLinearOperator`s,
   `EKFACLinearOperator`s, or `KFOCLinearOperator`s for the same model, e.g. one
   per training step, without re-tracing the model. Before, every new linear
@@ -51,6 +40,17 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   operators it creates hold none of them. `torch.compile(factory.new_linear_operator)`
   compiles the computation of a linear operator
   ([PR](https://github.com/f-dangel/curvlinops/pull/320))
+
+- Add `KFOCLinearOperator` — Frobenius-optimal rank-one Kronecker
+  approximation of each per-layer GGN block, obtained via the top singular
+  pair of the block's Van Loan rearrangement (bias-only blocks store the
+  exact bias GGN). Subclasses `KFACLinearOperator` and reuses the inherited
+  matvec/inverse/eigh machinery; only the factor-computation step is
+  replaced. Scope: single-batch data, `fisher_type` in `{TYPE2, MC}`
+  (defaults to `MC`, mirroring `KFACLinearOperator`).
+  References: Schnaus, Lee, Triebel (BDL@NeurIPS 2021); Koroko et al. (arXiv:2201.10285)
+  ([PR](https://github.com/f-dangel/curvlinops/pull/299),
+  [PR](https://github.com/f-dangel/curvlinops/pull/305))
 
 - Add preconditioner support to `NeumannInverseLinearOperator` via a new
   `preconditioner` argument, enabling the preconditioned Neumann/Richardson
