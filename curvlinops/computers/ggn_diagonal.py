@@ -181,9 +181,14 @@ class GGNDiagonalComputer(_EmpiricalRiskMixin):
         self._seed = seed
 
         super().__init__(
-            model_func, loss_func, progressbar=progressbar, batch_size_fn=batch_size_fn
+            model_func,
+            loss_func,
+            params=params,
+            data=data,
+            progressbar=progressbar,
+            batch_size_fn=batch_size_fn,
+            check_deterministic=check_deterministic,
         )
-        self._set_params_and_data(params, data, check_deterministic)
 
     def _check_deterministic(self):
         """Check determinism and verify ``vmap`` compatibility.
