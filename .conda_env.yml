@@ -3,7 +3,7 @@ channels:
   - pytorch
   - defaults
 dependencies:
-  - python=3.10
-  - pip=23.1.2
+  - python=3.12
+  - pip
   - pip:
     - -e .[lint,test,docs]
