@@ -101,11 +101,7 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 - **Backward-incompatible:** Remove the `num_data` argument of
   `HessianLinearOperator`, `GGNLinearOperator`, `GGNDiagonalLinearOperator`,
   `EFLinearOperator`, `KFACLinearOperator`, `EKFACLinearOperator`,
-  `KFOCLinearOperator`, and `curvlinops.examples.gradient_and_loss`. They no
-  longer count the data points, which saved one pass over the data only if
-  `num_data` was passed. `JacobianLinearOperator` and
-  `TransposedJacobianLinearOperator` keep it, because the number of data points
-  determines their shape
+  `KFOCLinearOperator`, and `curvlinops.examples.gradient_and_loss`
   ([PR](https://github.com/f-dangel/curvlinops/pull/321))
 
 - **Backward-incompatible:** Remove the `num_per_example_loss_terms` argument of
