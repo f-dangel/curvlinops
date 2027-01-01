@@ -691,8 +691,9 @@ def make_precompute_phases(  # noqa: C901
             eigcorr_fns, input_eigvecs, grad_eigvecs = state
             corrected = {}
             with fork_rng_with_seed(computer._seed), no_grad():
-                loop = computer._loop_over_data(desc="Eigenvalue correction")
-                for X, y, weight in loop:
+                for X, y, weight in computer._loop_over_data(
+                    desc="Eigenvalue correction"
+                ):
                     batch_size = computer._batch_size_fn(X)
                     eigcorrs = eigcorr_fns[batch_size](
                         computer._params, X, y, input_eigvecs, grad_eigvecs
