@@ -211,27 +211,32 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
         # yields CPU tensors.
         X, y, _ = next(iter(self._loop_over_data()))
 
-        io = LayerIO(
-            self._model_func,
-            self._loss_func,
-            self._params,
-            X,
-            fisher_type=self._fisher_type,
-            mc_samples=self._mc_samples,
-            kfac_approx=self._kfac_approx,
-            separate_weight_and_bias=self._separate_weight_and_bias,
-        )
-        # Trace IO collection only (the SVD per group is non-traceable due to
-        # ``svds`` + ARPACK error handling), then replay under ``no_grad`` to
-        # keep the autograd-using portion contained inside the FX graph.
-        # The wrapper hides ``io.populate``'s bound ``self`` from ``make_fx``,
-        # which otherwise counts it as a tracing argument.
+        # Trace only batch sizes that earlier calls of ``compute`` did not trace
+        traces = self._traces.setdefault("kfoc_populate", {})
+        batch_size = self._batch_size_fn(X)
+        if batch_size not in traces:
+            io = LayerIO(
+                self._model_func,
+                self._loss_func,
+                self._params,
+                X,
+                fisher_type=self._fisher_type,
+                mc_samples=self._mc_samples,
+                kfac_approx=self._kfac_approx,
+                separate_weight_and_bias=self._separate_weight_and_bias,
+            )
+            # Trace IO collection only (the SVD per group is non-traceable due to
+            # ``svds`` + ARPACK error handling), then replay under ``no_grad`` to
+            # keep the autograd-using portion contained inside the FX graph.
+            # The wrapper hides ``io.populate``'s bound ``self`` from ``make_fx``,
+            # which otherwise counts it as a tracing argument.
 
-        def populate(params, X, y):
-            return io.populate(params, X, y)
+            def populate(params, X, y):
+                return io.populate(params, X, y)
 
-        with io.enable_param_grads(self._params):
-            traced_populate = _make_fx(populate)(self._params, X, y)
+            with io.enable_param_grads(self._params):
+                traces[batch_size] = (io, _make_fx(populate)(self._params, X, y))
+        io, traced_populate = traces[batch_size]
         # Seed only for stochastic fisher types. fork_rng_with_seed isolates
         # the seed from the caller's global RNG state.
         seed = self._seed if self._fisher_type == FisherType.MC else None
