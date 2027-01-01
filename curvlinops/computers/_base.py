@@ -46,7 +46,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
     _SUPPORTED_MODULES = (Linear, Conv2d)
     _SUPPORTED_FISHER_TYPE: FisherType = FisherType
     _SUPPORTED_KFAC_APPROX: KFACType = KFACType
-    NEEDS_NUM_PER_EXAMPLE_LOSS_TERMS: bool = True
 
     def __init__(
         self,
@@ -61,7 +60,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         fisher_type: str = FisherType.MC,
         mc_samples: int = 1,
         kfac_approx: str = KFACType.EXPAND,
-        num_per_example_loss_terms: int | None = None,
         separate_weight_and_bias: bool = True,
         num_data: int | None = None,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
@@ -71,6 +69,16 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         Warning:
             This is an early proto-type with limitations:
                 - Only Linear and Conv2d modules are supported.
+
+        Note:
+            The number of per-example loss terms, e.g. the number of tokens in a
+            sequence, is read from each batch. The model outputs of a batch have
+            ``batch_size * num_per_example_loss_terms * C`` entries, where ``C`` is
+            the dimension of the random variable we define the likelihood over --
+            for the ``CrossEntropyLoss`` it is the number of classes, for the
+            ``MSELoss`` and ``BCEWithLogitsLoss`` it is the size of the last
+            dimension of the model outputs/targets (our convention here). The
+            number of per-example loss terms must be the same in all batches.
 
         Args:
             model_func: The neural network's forward pass, defining the functional
@@ -115,16 +123,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
                 See `Eschenhagen et al., 2023 <https://arxiv.org/abs/2311.00636>`_
                 for an explanation of the two approximations.
                 Defaults to ``KFACType.EXPAND``.
-            num_per_example_loss_terms: Number of per-example loss terms, e.g., the
-                number of tokens in a sequence. The model outputs will have
-                ``num_data * num_per_example_loss_terms * C`` entries, where ``C`` is
-                the dimension of the random variable we define the likelihood over --
-                for the ``CrossEntropyLoss`` it will be the number of classes, for the
-                ``MSELoss`` and ``BCEWithLogitsLoss`` it will be the size of the last
-                dimension of the the model outputs/targets (our convention here).
-                If ``None``, ``num_per_example_loss_terms`` is inferred from the data at
-                the cost of one traversal through the data loader. It is expected to be
-                the same for all examples. Defaults to ``None``.
             separate_weight_and_bias: Whether to treat weights and biases separately.
                 Defaults to ``True``.
             num_data: Number of data points. If ``None``, it is inferred from the data
@@ -164,6 +162,8 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         self._fisher_type = fisher_type
         self._mc_samples = mc_samples
         self._kfac_approx = kfac_approx
+        # Read from the batches in ``_update_num_per_example_loss_terms``
+        self._num_per_example_loss_terms: int | None = None
 
         # Function (prediction_batch, label_batch) -> grad_outputs for backpropagation
         self._grad_outputs_computer = self._set_up_grad_outputs_computer(
@@ -178,9 +178,44 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             progressbar=progressbar,
             check_deterministic=check_deterministic,
             num_data=num_data,
-            num_per_example_loss_terms=num_per_example_loss_terms,
             batch_size_fn=batch_size_fn,
         )
+
+    def _update_num_per_example_loss_terms(self, X: Tensor | MutableMapping, y: Tensor):
+        """Read the number of per-example loss terms from a batch and store it.
+
+        For instance, the number of per-example loss terms is the number of tokens
+        in a sequence. Must be called on every batch before it is processed.
+
+        Args:
+            X: Input to the DNN.
+            y: Ground truth.
+
+        Raises:
+            ValueError: If the batch's number of loss terms is not divisible by its
+                batch size, or if its number of per-example loss terms differs from
+                that of a previous batch.
+        """
+        batch_size = self._batch_size_fn(X)
+        num_loss_terms = (
+            y.numel()
+            if isinstance(self._loss_func, CrossEntropyLoss)
+            else y.shape[:-1].numel()
+        )
+        if num_loss_terms % batch_size != 0:
+            raise ValueError(
+                "The number of loss terms must be divisible by the batch size; "
+                f"{num_loss_terms=}, {batch_size=}."
+            )
+        num_per_example_loss_terms = num_loss_terms // batch_size
+
+        previous = self._num_per_example_loss_terms
+        if previous is not None and previous != num_per_example_loss_terms:
+            raise ValueError(
+                "The number of per-example loss terms must be the same in all "
+                f"batches. Got {num_per_example_loss_terms} after {previous}."
+            )
+        self._num_per_example_loss_terms = num_per_example_loss_terms
 
     def compute(
         self,
