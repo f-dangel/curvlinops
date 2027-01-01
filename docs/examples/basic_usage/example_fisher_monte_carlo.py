@@ -87,8 +87,10 @@ loss_function = CrossEntropyLoss(reduction="mean").to(DEVICE)
 # Fisher and compute their matrix representations by multiplying them onto the
 # identity matrix:
 
-GGN = GGNLinearOperator(model, loss_function, params, data)
-F = GGNLinearOperator(model, loss_function, params, data, mc_samples=1)
+GGN = GGNLinearOperator(model, loss_function, params, data, check_deterministic=True)
+F = GGNLinearOperator(
+    model, loss_function, params, data, mc_samples=1, check_deterministic=True
+)
 
 D = GGN.shape[0]
 identity = eye(D, device=DEVICE)
@@ -117,7 +119,10 @@ mc_samples = [1, 2, 4, 8]
 residual_norms = []
 
 for mc in mc_samples:
-    F = GGNLinearOperator(model, loss_function, params, data, mc_samples=mc)
+    # The operators above already checked that model and data are deterministic
+    F = GGNLinearOperator(
+        model, loss_function, params, data, mc_samples=mc, check_deterministic=False
+    )
     F_mat = F @ identity
     residual_norms.append(matrix_norm(GGN_mat - F_mat))
 
@@ -139,12 +144,13 @@ for mc, norm in zip(mc_samples, residual_norms):
 # first linear operator, we generate some random numbers to show that the
 # global random number generator does not influence the Monte-Carlo estimator:
 
-F1_mat = GGNLinearOperator(model, loss_function, params, data, mc_samples=1) @ identity
+kwargs = {"mc_samples": 1, "check_deterministic": False}
+F1_mat = GGNLinearOperator(model, loss_function, params, data, **kwargs) @ identity
 
 # draw some random numbers to modify the global random number generator's state
 rand(123)
 
-F2_mat = GGNLinearOperator(model, loss_function, params, data, mc_samples=1) @ identity
+F2_mat = GGNLinearOperator(model, loss_function, params, data, **kwargs) @ identity
 
 # still, we get the same deterministic approximation
 residual_norm = matrix_norm(F1_mat - F2_mat).item()
@@ -165,13 +171,13 @@ else:
 
 seed1 = 123456
 F1_mat = (
-    GGNLinearOperator(model, loss_function, params, data, mc_samples=1, seed=seed1)
+    GGNLinearOperator(model, loss_function, params, data, seed=seed1, **kwargs)
     @ identity
 )
 
 seed2 = 654321
 F2_mat = (
-    GGNLinearOperator(model, loss_function, params, data, mc_samples=1, seed=seed2)
+    GGNLinearOperator(model, loss_function, params, data, seed=seed2, **kwargs)
     @ identity
 )
 

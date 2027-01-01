@@ -103,6 +103,7 @@ def test_ekfac_type2(
         fisher_type=FisherType.TYPE2,
         separate_weight_and_bias=separate_weight_and_bias,
         backend=backend,
+        check_deterministic=False,
     )
     ekfac_mat = ekfac @ eye_like(ekfac)
 
@@ -181,6 +182,7 @@ def test_ekfac_type2_weight_sharing(
         kfac_approx=setting,  # choose EKFAC approximation consistent with setting
         separate_weight_and_bias=separate_weight_and_bias,
         backend=backend,
+        check_deterministic=False,
     )
     ekfac_mat = ekfac @ eye_like(ekfac)
 
@@ -227,6 +229,7 @@ def test_ekfac_mc(
         batch_size_fn=batch_size_fn,
         fisher_type=FisherType.MC,
         mc_samples=MC_SAMPLES,
+        check_deterministic=False,
     )
     ekfac_mat = ekfac @ eye_like(ekfac)
 
@@ -281,6 +284,7 @@ def test_ekfac_mc_weight_sharing(
         fisher_type=FisherType.MC,
         mc_samples=MC_SAMPLES,
         kfac_approx=setting,  # choose EKFAC approximation consistent with setting
+        check_deterministic=False,
     )
     ekfac_mat = ekfac @ eye_like(ekfac)
 
@@ -310,6 +314,7 @@ def test_ekfac_one_datum(
         data,
         batch_size_fn=batch_size_fn,
         fisher_type=FisherType.TYPE2,
+        check_deterministic=False,
     )
     ekfac_mat = ekfac @ eye_like(ekfac)
 
@@ -340,6 +345,7 @@ def test_ekfac_mc_one_datum(
         batch_size_fn=batch_size_fn,
         fisher_type=FisherType.MC,
         mc_samples=MC_SAMPLES,
+        check_deterministic=False,
     )
     ekfac_mat = ekfac @ eye_like(ekfac)
 
@@ -378,6 +384,7 @@ def test_ekfac_ef_one_datum(
         data,
         batch_size_fn=batch_size_fn,
         fisher_type=FisherType.EMPIRICAL,
+        check_deterministic=False,
     )
     ekfac_mat = ekfac @ eye_like(ekfac)
 
@@ -453,7 +460,13 @@ def test_multi_dim_output(
     params = dict(model.named_parameters())
     with raises(ValueError, match="Only 2d output"):
         EKFACLinearOperator(
-            model, loss_func, params, data, fisher_type=fisher_type, backend=backend
+            model,
+            loss_func,
+            params,
+            data,
+            fisher_type=fisher_type,
+            backend=backend,
+            check_deterministic=False,
         )
 
 
@@ -507,7 +520,13 @@ def test_expand_setting_scaling(
         (model, loss_func, params, data, None), float64
     )
     ekfac_sum = EKFACLinearOperator(
-        model, loss_func, params, data, fisher_type=fisher_type, backend=backend
+        model,
+        loss_func,
+        params,
+        data,
+        fisher_type=fisher_type,
+        backend=backend,
+        check_deterministic=False,
     )
     # Simulate a mean reduction by manually scaling the gradient covariances
     loss_term_factor = S * S  # number of spatial locations of model output
@@ -528,7 +547,13 @@ def test_expand_setting_scaling(
         (model, loss_func, params, data, None), float64
     )
     ekfac_mean = EKFACLinearOperator(
-        model, loss_func, params, data, fisher_type=fisher_type, backend=backend
+        model,
+        loss_func,
+        params,
+        data,
+        fisher_type=fisher_type,
+        backend=backend,
+        check_deterministic=False,
     )
     ekfac_mean_mat = ekfac_mean @ eye_like(ekfac_mean)
 
@@ -657,7 +682,12 @@ def test_EKFAC_inverse_exactly_damped_matmat(
     model_func, loss_func, params, data, batch_size_fn = change_dtype(inv_case, float64)
 
     EKFAC = EKFACLinearOperator(
-        model_func, loss_func, params, data, batch_size_fn=batch_size_fn
+        model_func,
+        loss_func,
+        params,
+        data,
+        batch_size_fn=batch_size_fn,
+        check_deterministic=False,
     )
 
     # Exact damped inverse: inv(EKFAC + delta * I)

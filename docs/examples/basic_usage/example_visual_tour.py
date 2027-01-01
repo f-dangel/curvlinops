@@ -92,15 +92,35 @@ print(f"Layer parameters: {num_params_layer}")
 #
 # First, create the linear operators:
 
-Hessian_linop = HessianLinearOperator(model, loss_function, params, dataloader)
-GGN_linop = GGNLinearOperator(model, loss_function, params, dataloader)
-EF_linop = EFLinearOperator(model, loss_function, params, dataloader)
-EKFAC_linop = EKFACLinearOperator(
-    model, loss_function, params, dataloader, separate_weight_and_bias=False
+Hessian_linop = HessianLinearOperator(
+    model, loss_function, params, dataloader, check_deterministic=True
 )
-F_linop = GGNLinearOperator(model, loss_function, params, dataloader, mc_samples=1)
+# The Hessian already checked that model and data are deterministic, so the
+# other linear operators can skip this check
+GGN_linop = GGNLinearOperator(
+    model, loss_function, params, dataloader, check_deterministic=False
+)
+EF_linop = EFLinearOperator(
+    model, loss_function, params, dataloader, check_deterministic=False
+)
+EKFAC_linop = EKFACLinearOperator(
+    model,
+    loss_function,
+    params,
+    dataloader,
+    separate_weight_and_bias=False,
+    check_deterministic=False,
+)
+F_linop = GGNLinearOperator(
+    model, loss_function, params, dataloader, mc_samples=1, check_deterministic=False
+)
 KFAC_linop = KFACLinearOperator(
-    model, loss_function, params, dataloader, separate_weight_and_bias=False
+    model,
+    loss_function,
+    params,
+    dataloader,
+    separate_weight_and_bias=False,
+    check_deterministic=False,
 )
 
 # %%

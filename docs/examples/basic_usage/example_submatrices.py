@@ -67,7 +67,7 @@ H_functorch = functorch_hessian(model, loss_function, params, data)
 # its matrix representation through multiplication with the identity matrix,
 # followed by comparison to the Hessian matrix computed via :mod:`functorch`.
 
-H = HessianLinearOperator(model, loss_function, params, data)
+H = HessianLinearOperator(model, loss_function, params, data, check_deterministic=True)
 
 num_params = sum(p.numel() for p in params.values())
 identity = eye(num_params, device=DEVICE)
@@ -119,7 +119,10 @@ H_param0_functorch = extract_block(H_functorch, params, i, j)
 # first layer's weight as parameter:
 
 param_i = {param_names[i]: params[param_names[i]]}
-H_param0 = HessianLinearOperator(model, loss_function, param_i, data)
+# The Hessian above already checked that model and data are deterministic
+H_param0 = HessianLinearOperator(
+    model, loss_function, param_i, data, check_deterministic=False
+)
 
 # %%
 #

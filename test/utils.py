@@ -148,6 +148,7 @@ def block_diagonal(
         params,
         data,
         batch_size_fn=batch_size_fn,
+        check_deterministic=False,
         **(optional_linop_args or {}),
     )
     linop_mat = linop @ eye_like(linop)
@@ -791,7 +792,13 @@ def _test_inplace_activations(
     # 1) compare (E)KFAC and GGN
     ggn = block_diagonal(GGNLinearOperator, model, loss_func, params, data)
     linop = linop_cls(
-        model, loss_func, params, data, fisher_type=FisherType.TYPE2, backend=backend
+        model,
+        loss_func,
+        params,
+        data,
+        fisher_type=FisherType.TYPE2,
+        backend=backend,
+        check_deterministic=False,
     )
     linop_mat = linop @ eye_like(linop)
     assert allclose_report(ggn, linop_mat)
@@ -930,6 +937,7 @@ def _test_ekfac_closer_to_exact_than_kfac(
         fisher_type=fisher_type,
         kfac_approx=kfac_approx,
         backend=backend,
+        check_deterministic=False,
         **optional_linop_args,
     )
     kfac_mat = kfac @ eye_like(kfac)
@@ -943,6 +951,7 @@ def _test_ekfac_closer_to_exact_than_kfac(
         fisher_type=fisher_type,
         kfac_approx=kfac_approx,
         backend=backend,
+        check_deterministic=False,
         **optional_linop_args,
     )
     ekfac_mat = ekfac @ eye_like(ekfac)
