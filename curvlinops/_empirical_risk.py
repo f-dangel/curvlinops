@@ -65,7 +65,10 @@ class _EmpiricalRiskMixin:
                 A dictionary mapping parameter names to tensors (use
                 ``dict(model.named_parameters())``).
             data: Source from which mini-batches can be drawn, for instance a list of
-                mini-batches ``[(X, y), ...]`` or a torch ``DataLoader``.
+                mini-batches ``[(X, y), ...]`` or a torch ``DataLoader``. The result
+                is that of one batch containing all data. Hence, all batches must have
+                the same number of target entries per data point, for instance the
+                same sequence length.
             progressbar: Show a progressbar during computation.
                 Default: ``False``.
             batch_size_fn: Function that computes the batch size from input data. If
@@ -301,6 +304,11 @@ class _EmpiricalRiskMixin:
 
         Yields:
             Mini-batches ``(X, y)``.
+
+        Raises:
+            ValueError: If a batch's number of target entries is not divisible by
+                its batch size, or if the number of target entries per data point
+                differs between batches.
         """
         data_iter = self._data
         dev = self.device
@@ -313,10 +321,29 @@ class _EmpiricalRiskMixin:
             )
             data_iter = tqdm(data_iter, desc=desc)
 
+        # We assume that looping over batches equals one pass on the stacked batches.
+        # This requires the same number of target entries per data point (e.g. the
+        # same sequence length) in all batches.
+        previous = None
         for X, y in data_iter:
             if isinstance(X, Tensor):
                 X = X.to(dev)
             y = y.to(dev)
+
+            num_entries, batch_size = y.numel(), self._batch_size_fn(X)
+            if num_entries % batch_size != 0:
+                raise ValueError(
+                    "The number of target entries must be divisible by the batch "
+                    f"size; {num_entries=}, {batch_size=}."
+                )
+            per_datum = num_entries // batch_size
+            if previous is not None and previous != per_datum:
+                raise ValueError(
+                    "The number of target entries per data point must be the same "
+                    f"in all batches. Got {per_datum} after {previous}."
+                )
+            previous = per_datum
+
             yield (X, y)
 
     def _get_normalization_factor(self, X: MutableMapping | Tensor, y: Tensor) -> float:
