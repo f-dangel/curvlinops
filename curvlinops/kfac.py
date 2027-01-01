@@ -17,6 +17,7 @@ and generalized to all linear layers with weight sharing in
 """
 
 from collections.abc import Callable, Iterable, MutableMapping
+from typing import Self
 
 from torch import Tensor
 from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, Module, MSELoss
@@ -228,6 +229,43 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
         K, mapping = self._assemble_canonical_op(*factors)
         P, PT = self._build_converters(computer, mapping)
         super().__init__(P, K, PT)
+        # Kept for ``recompute``
+        self._computer = computer
+
+    def recompute(
+        self,
+        params: dict[str, Tensor],
+        data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
+        check_deterministic: bool | None = None,
+        seed: int = 2_147_483_647,
+    ) -> Self:
+        """Return this linear operator at other parameter values or on other data.
+
+        All other settings are those of this linear operator. With
+        ``backend="make_fx"``, the result reuses this linear operator's traces: the
+        model is traced again only for batch sizes that were not seen before. Use
+        this to create many linear operators for one model, e.g. one per
+        training step.
+
+        Apart from the batch size, ``params`` and ``data`` must have the same
+        format (names, shapes, data type, device) as before. A trace also keeps
+        the model's behaviour at the time of tracing. If that changes, e.g. by
+        switching between training and evaluation mode, create a new linear
+        operator with the constructor.
+
+        Args:
+            params: The parameter values at which the Fisher/GGN is approximated.
+            data: A data loader containing the data of the Fisher/GGN.
+            check_deterministic: Whether to check that the data and model are
+                deterministic, see the constructor.
+            seed: The seed for the random number generator, see the constructor.
+
+        Returns:
+            A new linear operator of the same type. This one stays unchanged.
+        """
+        new = object.__new__(type(self))
+        new._set_up(self._computer, params, data, check_deterministic, seed)
+        return new
 
     @staticmethod
     def _assemble_canonical_op(

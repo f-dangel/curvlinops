@@ -25,6 +25,27 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Added/New
 
+- `KFACLinearOperator`, `EKFACLinearOperator` and `KFOCLinearOperator` have a
+  `recompute(params, data)` method. It returns the linear operator at other
+  parameter values or on other data, e.g. for the next training step. With
+  `backend="make_fx"` it traces the model again only for a new batch size
+  ([PR](https://github.com/f-dangel/curvlinops/pull/348)):
+  ```python
+  K = KFACLinearOperator(model, loss_func, params, data, backend="make_fx")
+  K = K.recompute(new_params, new_data)  # reuses the trace
+  ```
+  - The KFAC-type computers take the parameter values and the data when they
+    compute, not when they are created
+    (PRs [340](https://github.com/f-dangel/curvlinops/pull/340),
+    [341](https://github.com/f-dangel/curvlinops/pull/341),
+    [342](https://github.com/f-dangel/curvlinops/pull/342),
+    [343](https://github.com/f-dangel/curvlinops/pull/343),
+    [344](https://github.com/f-dangel/curvlinops/pull/344),
+    [347](https://github.com/f-dangel/curvlinops/pull/347))
+  - The `make_fx` computers keep their traces between computations
+    (PRs [345](https://github.com/f-dangel/curvlinops/pull/345),
+    [346](https://github.com/f-dangel/curvlinops/pull/346))
+
 - `EKFACLinearOperator` supports models with several predictions per data
   point, like a sequence or one class per pixel, with all Fisher types.
   `FisherType.EMPIRICAL` uses one gradient per data point, like
