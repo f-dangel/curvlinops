@@ -117,10 +117,11 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   The squared Frobenius norm of `A` is the trace of `A.adjoint() @ A`.
   ([PR](https://github.com/f-dangel/curvlinops/pull/316))
 
-### Internal
-
-- Require Python 3.12 or newer (drops Python 3.10 and 3.11)
+- **Backward-incompatible:** Require Python 3.12 or newer (drops support for
+  Python 3.10 and 3.11)
   ([PR](https://github.com/f-dangel/curvlinops/pull/322))
+
+### Internal
 
 - Reduce the run time of the tests and the documentation build on CI: run the
   tests with 4 workers, measure coverage with `sys.monitoring`, install PyTorch
