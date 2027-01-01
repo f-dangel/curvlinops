@@ -7,11 +7,14 @@ from torch.nn import Linear, MSELoss, ReLU, Sequential
 from curvlinops.computers.ekfac_make_fx import MakeFxEKFACComputer
 from curvlinops.computers.io_collector import LayerIO
 from curvlinops.computers.kfac_make_fx import MakeFxKFACComputer
+from curvlinops.computers.kfoc_make_fx import MakeFxKFOCComputer
 from curvlinops.kfac_utils import FisherType
 from curvlinops.utils import allclose_report
 
 
-@mark.parametrize("computer_cls", [MakeFxKFACComputer, MakeFxEKFACComputer])
+@mark.parametrize(
+    "computer_cls", [MakeFxKFACComputer, MakeFxEKFACComputer, MakeFxKFOCComputer]
+)
 def test_compute_reuses_traces(computer_cls, monkeypatch: MonkeyPatch):
     """A computer traces once per batch format, and its results stay correct.
 
