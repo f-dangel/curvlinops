@@ -105,7 +105,8 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
                 outputs is used. This requires as many backward passes as the model
                 has outputs per data point, e.g. the number of classes, or the
                 sequence length times the number of classes. This is
-                sometimes also called type-2 Fisher. If ``FisherType.MC``, the
+                sometimes also called type-2 Fisher, and is the limit of
+                ``FisherType.MC`` for infinitely many samples. If ``FisherType.MC``, the
                 expectation is approximated by sampling ``mc_samples`` labels from the
                 model's predictive distribution. If ``FisherType.EMPIRICAL``, the
                 empirical gradients are used which corresponds to the uncentered
