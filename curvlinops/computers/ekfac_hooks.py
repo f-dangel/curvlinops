@@ -14,7 +14,6 @@ from curvlinops.computers.kfac_hooks import (
     _use_params,
 )
 from curvlinops.computers.kfac_math import (
-    compute_loss_correction,
     grad_to_weight_sharing_format,
     input_to_weight_sharing_format,
 )
@@ -328,22 +327,17 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
         self._generator = _seed_generator(self._generator, self.device, self._seed)
 
         # loop over data set, computing the corrected eigenvalues
-        num_data = 0
-        for X, y in self._loop_over_data(desc="Eigenvalue correction"):
-            self._update_num_per_example_loss_terms(X, y)
-            num_data += self._batch_size_fn(X)
-            output = self._model_module(X)
-            output, y = self._rearrange_for_larger_than_2d_output(output, y)
-            self._compute_loss_and_backward(output, y)
+        # As for the Kronecker factors: down-weight the previous batches for the
+        # running average, then the hooks add the current batch with its weight
+        average = self._loss_func.reduction == "mean"
+        for X, y, weight in self._loop_over_data(desc="Eigenvalue correction"):
+            for eigenvalues in corrected_eigenvalues.values() if average else []:
+                eigenvalues.mul_(1 - weight)
+            self._forward_and_backward(X, y, weight)
 
         # clean up
         for handle in hook_handles:
             handle.remove()
-
-        # The hooks accumulated sums over the data points: turn them into averages
-        if self._loss_func.reduction == "mean":
-            for eigenvalues in corrected_eigenvalues.values():
-                eigenvalues.div_(num_data)
 
         return corrected_eigenvalues
 
@@ -429,7 +423,6 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
             ValueError: If the module has multiple inputs.
         """
         g = grad_output.data.detach()
-        batch_size = g.shape[0]
 
         # We only need layer inputs to extract information w.r.t. the weights
         a_required = "W" in group
@@ -447,11 +440,6 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
                 a, KFACType.EXPAND, hparams, bias_pad=1 if has_joint_wb else None
             )
 
-        # The division by the number of data points happens after the data loop.
-        correction = compute_loss_correction(
-            batch_size, self._num_per_example_loss_terms, self._loss_func.reduction
-        )
-
         group_key = tuple(group.values())
         aaT_eigenvectors = input_covariances_eigenvectors.get(group_key)
         ggT_eigenvectors = gradient_covariances_eigenvectors[group_key]
@@ -459,6 +447,4 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
         eigencorrection = compute_eigenvalue_correction_linear_weight_sharing(
             g, ggT_eigenvectors, a, aaT_eigenvectors
         )
-        self._set_or_add_(
-            corrected_eigenvalues, group_key, eigencorrection.mul_(correction)
-        )
+        self._set_or_add_(corrected_eigenvalues, group_key, eigencorrection)

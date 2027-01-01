@@ -45,6 +45,31 @@ def test_check_deterministic_warns_only_if_unset(cls, check_deterministic: bool 
     assert num_warnings == (1 if check_deterministic is None else 0)
 
 
+@mark.parametrize(
+    "cls",
+    [_DummyMixin, GGNLinearOperator, KFACLinearOperator],
+    ids=lambda cls: cls.__name__,
+)
+def test_batches_must_be_stackable(cls):
+    """All batches need the same number of target entries per data point.
+
+    Args:
+        cls: The class to instantiate.
+    """
+    model = Linear(4, 2)
+    args = (model, MSELoss(), dict(model.named_parameters()))
+    no_check = {"check_deterministic": False}
+
+    # Sequences of length 6 in both batches
+    data = [(rand(4, 6, 4), rand(4, 6, 2)), (rand(2, 6, 4), rand(2, 6, 2))]
+    cls(*args, data, **no_check)
+
+    # Sequences of length 6 and 3
+    data = [(rand(4, 6, 4), rand(4, 6, 2)), (rand(2, 3, 4), rand(2, 3, 2))]
+    with raises(ValueError, match="must be the same in all batches"):
+        cls(*args, data, **no_check)
+
+
 def test_model_func_and_params_validation():
     """Test that invalid model_func/params combinations raise ValueErrors."""
     model = Linear(2, 1)

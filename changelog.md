@@ -25,6 +25,12 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Added/New
 
+- **Backward-incompatible:** All linear operators raise an error if the batches
+  differ in their number of target entries per data point, for instance in
+  their sequence length. The result is defined as that of one batch containing
+  all data, and such batches cannot be stacked. Before, only (E)KFAC checked this
+  ([PR](https://github.com/f-dangel/curvlinops/pull/327))
+
 - Linear operators warn if `check_deterministic` is not passed, because the
   determinism check makes additional passes over the data. The check still
   runs by default. Pass `check_deterministic=True` to keep it without the
@@ -95,15 +101,20 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 - **Backward-incompatible:** Remove the `num_data` argument of
   `HessianLinearOperator`, `GGNLinearOperator`, `GGNDiagonalLinearOperator`,
   `EFLinearOperator`, `KFACLinearOperator`, `EKFACLinearOperator`,
-  `KFOCLinearOperator`, and `curvlinops.examples.gradient_and_loss`.
-  `JacobianLinearOperator` and `TransposedJacobianLinearOperator` keep it,
-  because the number of data points determines their shape
+  `KFOCLinearOperator`, and `curvlinops.examples.gradient_and_loss`. They no
+  longer count the data points, which saved one pass over the data only if
+  `num_data` was passed. `JacobianLinearOperator` and
+  `TransposedJacobianLinearOperator` keep it, because the number of data points
+  determines their shape
   ([PR](https://github.com/f-dangel/curvlinops/pull/321))
 
 - **Backward-incompatible:** Remove the `num_per_example_loss_terms` argument of
   `KFACLinearOperator`, `EKFACLinearOperator`, `HessianLinearOperator` and
   `EFLinearOperator`
   ([PR](https://github.com/f-dangel/curvlinops/pull/319))
+
+- **Backward-incompatible:** Require PyTorch 2.3 or newer
+  ([PR](https://github.com/f-dangel/curvlinops/pull/328))
 
 - **Backward-incompatible:** Require Python 3.12 or newer. The last release for
   Python 3.10 and 3.11 is 3.0.1. Python 3.10 has reached its end of life, and
@@ -144,6 +155,24 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   ([PR](https://github.com/f-dangel/curvlinops/pull/316))
 
 ### Internal
+
+- KFAC and EKFAC accumulate batches with the weight from the data loop:
+  - hooks backend ([PR](https://github.com/f-dangel/curvlinops/pull/330))
+  - `make_fx` backend ([PR](https://github.com/f-dangel/curvlinops/pull/329))
+
+- Matrix-vector products, the GGN diagonal, the gradient and the determinism
+  check accumulate batches with one shared helper
+  ([PR](https://github.com/f-dangel/curvlinops/pull/328))
+
+- The KFAC computers no longer flatten the model output. Both backends call one
+  function that creates the backpropagated vectors in the output's shape and
+  scales them for the loss reduction
+  ([PR](https://github.com/f-dangel/curvlinops/pull/326))
+
+- The KFAC and EKFAC computers no longer store the number of per-example loss
+  terms between batches. The hooks backends scale the backpropagated vectors
+  instead of correcting the loss scaling inside the hooks
+  ([PR](https://github.com/f-dangel/curvlinops/pull/325))
 
 - Remove the Jacobi-preconditioned variant of the CG inverse test. It made CG
   converge more slowly and less accurately than without a preconditioner

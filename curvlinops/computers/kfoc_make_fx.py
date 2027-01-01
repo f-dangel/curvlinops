@@ -214,7 +214,7 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
         # — a plain ``next(iter(self._data))`` keeps them on the loader's
         # device, which fails when the model lives on CUDA but the loader
         # yields CPU tensors.
-        X, y = next(iter(self._loop_over_data()))
+        X, y, _ = next(iter(self._loop_over_data()))
 
         io = LayerIO(
             self._model_func,

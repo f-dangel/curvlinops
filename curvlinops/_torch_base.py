@@ -863,7 +863,9 @@ class CurvatureLinearOperator(_EmpiricalRiskMixin, PyTorchLinearOperator):
                 could be a ``dict`` or ``UserDict``; this is useful for custom models.
                 In this case, you must (i) specify the ``batch_size_fn`` argument, and
                 (ii) take care of preprocessing like ``X.to(device)`` inside of your
-                ``model.forward()`` function.
+                ``model.forward()`` function. The result is that of one batch
+                containing all data. Hence, all batches must have the same number of
+                target entries per data point, for instance the same sequence length.
             progressbar: Show a progressbar during matrix-multiplication.
                 Default: ``False``.
             check_deterministic: Probe that model and data are deterministic, i.e.
@@ -931,17 +933,8 @@ class CurvatureLinearOperator(_EmpiricalRiskMixin, PyTorchLinearOperator):
         """
         AM = [zeros_like(m) for m in M]
 
-        # Accumulate over the data, counting the data points along the way
-        num_data = 0
-        for X, y in self._loop_over_data(desc="_matmat"):
-            num_data += self._batch_size_fn(X)
-            weight = self._get_batch_weight(X)
-            for AM_current, current in zip(AM, self._matmat_batch(X, y, M)):
-                AM_current.add_(current, alpha=weight)
-
-        normalization = self._get_normalization(num_data)
-        for AM_current in AM:
-            AM_current.mul_(normalization)
+        for X, y, weight in self._loop_over_data(desc="_matmat"):
+            self._accumulate_(AM, self._matmat_batch(X, y, M), weight)
 
         return AM
 

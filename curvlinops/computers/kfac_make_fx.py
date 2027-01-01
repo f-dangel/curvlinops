@@ -117,8 +117,6 @@ class MakeFxKFACComputer(_BaseKFACComputer):
     Supports plain callable ``model_func``.
     """
 
-    _output_check_fn: Callable[[Tensor, Tensor], object] | None = None
-
     def _trace_batch_functions(self) -> tuple[dict[int, Callable], list[ParamGroup]]:
         """Trace per-batch KFAC computation for all batch sizes in the data.
 
@@ -130,7 +128,7 @@ class MakeFxKFACComputer(_BaseKFACComputer):
         """
         traced_fns: dict[int, Callable] = {}
         mapping: list[ParamGroup] | None = None
-        for X, y in self._loop_over_data(desc="FX tracing"):
+        for X, y, _ in self._loop_over_data(desc="FX tracing"):
             bs = self._batch_size_fn(X)
             if bs in traced_fns:
                 continue
@@ -190,33 +188,20 @@ class MakeFxKFACComputer(_BaseKFACComputer):
         # no_grad: the traced graph already contains explicit backward ops from
         # make_fx; disabling the outer autograd avoids retaining intermediates.
         seed = self._seed if self._fisher_type == FisherType.MC else None
-        # The gradient covariance of a loss with sum reduction is not averaged
-        is_averaged = (
+        # The traced batch function returns per-batch averages. The input covariance
+        # is always an average over the data, the gradient covariance only for a
+        # loss with mean reduction and for the forward-only Fisher.
+        average_ggT = (
             self._loss_func.reduction == "mean"
             or self._fisher_type == FisherType.FORWARD_ONLY
         )
-        num_data = 0
         with fork_rng_with_seed(seed), no_grad():
-            for X, y in self._loop_over_data(desc="KFAC matrices"):
-                self._update_num_per_example_loss_terms(X, y)
+            for X, y, weight in self._loop_over_data(desc="KFAC matrices"):
                 batch_size = self._batch_size_fn(X)
-                num_data += batch_size
                 input_covs, gradient_covs = traced_fns[batch_size](self._params, X, y)
-
-                # The traced batch function returns per-batch averages. Weight them
-                # with the batch size to accumulate sums over the data points.
-                for key, aaT in input_covs.items():
-                    self._set_or_add_(input_covariances, key, aaT.mul_(batch_size))
-
-                grad_weight = batch_size if is_averaged else 1.0
-                for key, ggT in gradient_covs.items():
-                    self._set_or_add_(gradient_covariances, key, ggT.mul_(grad_weight))
-
-            # Turn the sums over the data points into averages
-            for aaT in input_covariances.values():
-                aaT.div_(num_data)
-            if is_averaged:
-                for ggT in gradient_covariances.values():
-                    ggT.div_(num_data)
+                self._accumulate_(input_covariances, input_covs, weight, average=True)
+                self._accumulate_(
+                    gradient_covariances, gradient_covs, weight, average=average_ggT
+                )
 
         return input_covariances, gradient_covariances, mapping

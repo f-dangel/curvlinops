@@ -6,6 +6,7 @@ FX graph tracing).
 """
 
 from collections.abc import Callable, Iterable, MutableMapping
+from math import sqrt
 from typing import Any
 
 from torch import Generator, Tensor, eye
@@ -46,6 +47,8 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
     _SUPPORTED_MODULES = (Linear, Conv2d)
     _SUPPORTED_FISHER_TYPE: FisherType = FisherType
     _SUPPORTED_KFAC_APPROX: KFACType = KFACType
+    # Optional ``(output, y) -> object`` that raises for unsupported model outputs
+    _output_check_fn: Callable[[Tensor, Tensor], object] | None = None
 
     def __init__(
         self,
@@ -159,8 +162,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         self._fisher_type = fisher_type
         self._mc_samples = mc_samples
         self._kfac_approx = kfac_approx
-        # Read from the batches in ``_update_num_per_example_loss_terms``
-        self._num_per_example_loss_terms: int | None = None
 
         # Function (prediction_batch, label_batch) -> grad_outputs for backpropagation
         self._grad_outputs_computer = self._set_up_grad_outputs_computer(
@@ -176,42 +177,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             check_deterministic=check_deterministic,
             batch_size_fn=batch_size_fn,
         )
-
-    def _update_num_per_example_loss_terms(self, X: Tensor | MutableMapping, y: Tensor):
-        """Read the number of per-example loss terms from a batch and store it.
-
-        For instance, the number of per-example loss terms is the number of tokens
-        in a sequence. Must be called on every batch before it is processed.
-
-        Args:
-            X: Input to the DNN.
-            y: Ground truth.
-
-        Raises:
-            ValueError: If the batch's number of loss terms is not divisible by its
-                batch size, or if its number of per-example loss terms differs from
-                that of a previous batch.
-        """
-        batch_size = self._batch_size_fn(X)
-        num_loss_terms = (
-            y.numel()
-            if isinstance(self._loss_func, CrossEntropyLoss)
-            else y.shape[:-1].numel()
-        )
-        if num_loss_terms % batch_size != 0:
-            raise ValueError(
-                "The number of loss terms must be divisible by the batch size; "
-                f"{num_loss_terms=}, {batch_size=}."
-            )
-        num_per_example_loss_terms = num_loss_terms // batch_size
-
-        previous = self._num_per_example_loss_terms
-        if previous is not None and previous != num_per_example_loss_terms:
-            raise ValueError(
-                "The number of per-example loss terms must be the same in all "
-                f"batches. Got {num_per_example_loss_terms} after {previous}."
-            )
-        self._num_per_example_loss_terms = num_per_example_loss_terms
 
     def compute(
         self,
@@ -236,6 +201,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         loss_func: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
         fisher_type: FisherType,
         mc_samples: int,
+        intermediate_as_batch: bool = True,
     ) -> Callable[[Tensor, Tensor, Generator | None], Tensor]:
         """Set up the function that computes network output gradients for KFAC.
 
@@ -243,17 +209,52 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             loss_func: The loss function.
             fisher_type: The Fisher type.
             mc_samples: Number of MC samples (used when ``fisher_type`` is ``MC``).
+            intermediate_as_batch: Whether every entry along the output's
+                intermediate (non-batch, non-class) axes is treated as its own
+                loss term, like a data point. This determines what kind of
+                Fisher/GGN is approximated. ``True`` (default) is KFAC-expand.
 
         Returns:
-            A function ``(output_batch, y_batch, generator) -> grad_outputs``
-            that computes the gradients to be backpropagated from the network's
-            output, with shape ``[num_vectors, batch, *output_shape]``.
+            A function ``(output, y, generator) -> grad_outputs`` that computes the
+            vectors to be backpropagated from the network's output, with shape
+            ``[num_vectors, *output.shape]``. For a loss with mean reduction, they
+            are scaled for the average over the batch: each vector carries
+            ``1 / sqrt(num_terms)`` with ``num_terms`` the batch's number of loss
+            terms.
         """
         grad_output_fn = make_grad_output_fn(loss_func, fisher_type, mc_samples)
         randomness = "different" if fisher_type == FisherType.MC else "same"
-        return vmap(
+        per_term = vmap(
             grad_output_fn, in_dims=(0, 0, None), out_dims=1, randomness=randomness
         )
+        # ``CrossEntropyLoss`` expects the class axis second, other losses last
+        class_second = isinstance(loss_func, CrossEntropyLoss)
+
+        def grad_outputs_computer(
+            output: Tensor, y: Tensor, generator: Generator | None
+        ) -> Tensor:
+            # Detach: we only need values for the backpropagated vectors
+            output = output.detach()
+            if not intermediate_as_batch:
+                terms, y_terms = output, y
+            elif class_second:
+                # einops: "batch c ... -> (batch ...) c" and "batch ... -> (batch ...)"
+                terms, y_terms = output.movedim(1, -1).flatten(0, -2), y.flatten()
+            else:
+                # einops: "batch ... c -> (batch ...) c" and same for y
+                terms, y_terms = output.flatten(0, -2), y.flatten(0, -2)
+
+            grad_outputs = per_term(terms, y_terms, generator)
+            if loss_func.reduction == "mean":
+                grad_outputs = grad_outputs / sqrt(terms.shape[0])
+
+            # Undo the rearrangement: the vectors have the output's shape
+            if intermediate_as_batch and class_second:
+                shape = (output.shape[0], *output.shape[2:])
+                return grad_outputs.unflatten(1, shape).movedim(-1, 2)
+            return grad_outputs.reshape(grad_outputs.shape[0], *output.shape)
+
+        return grad_outputs_computer
 
     def _set_gradient_covariances_to_identity(
         self,
@@ -274,31 +275,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             gradient_covariances[tuple(group.values())] = eye(
                 param.shape[0], dtype=param.dtype, device=self.device
             )
-
-    def _rearrange_for_larger_than_2d_output(
-        self, output: Tensor, y: Tensor
-    ) -> tuple[Tensor, Tensor]:
-        r"""Rearrange the output and target if output is >2d.
-
-        This will determine what kind of Fisher/GGN is approximated.
-
-        Args:
-            output: The model's prediction
-                :math:`\{f_\mathbf{\theta}(\mathbf{x}_n)\}_{n=1}^N`.
-            y: The labels :math:`\{\mathbf{y}_n\}_{n=1}^N`.
-
-        Returns:
-            The rearranged output and target.
-        """
-        if isinstance(self._loss_func, CrossEntropyLoss):
-            # einops: "batch c ... -> (batch ...) c" and "batch ... -> (batch ...)"
-            output = output.movedim(1, -1).flatten(0, -2)
-            y = y.flatten()
-        else:
-            # einops: "batch ... c -> (batch ...) c" and same for y
-            output = output.flatten(0, -2)
-            y = y.flatten(0, -2)
-        return output, y
 
     @staticmethod
     def _set_or_add_(dictionary: dict[Any, Tensor], key: Any, value: Tensor) -> None:
@@ -362,9 +338,7 @@ class _EKFACMixin:
         raise NotImplementedError
 
     @staticmethod
-    def _rearrange_for_larger_than_2d_output(
-        output: Tensor, y: Tensor
-    ) -> tuple[Tensor, Tensor]:
+    def _output_check_fn(output: Tensor, y: Tensor) -> None:
         r"""Reject >2d output for EKFAC.
 
         EKFAC's individual gradient implementation does not support loss terms
@@ -374,9 +348,6 @@ class _EKFACMixin:
             output: The model's prediction.
             y: The labels.
 
-        Returns:
-            The unchanged output and target.
-
         Raises:
             ValueError: If the output is not 2d and y is not 1d/2d.
         """
@@ -385,7 +356,6 @@ class _EKFACMixin:
                 "Only 2d output and 1d/2d target are supported for EKFAC. "
                 f"Got {output.ndim=} and {y.ndim=}."
             )
-        return output, y
 
     @staticmethod
     def _eigenvectors_(

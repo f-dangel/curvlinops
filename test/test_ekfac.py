@@ -30,7 +30,6 @@ from test.test_kfac import (
     _check_callable_model_func,
     _check_does_not_affect_grad,
     _check_make_fx_flatten_different_batch_sizes,
-    _check_num_loss_terms_divisible_by_batch_size,
     _check_torch_save_load,
     _test_weight_tying_type2,
 )
@@ -707,13 +706,3 @@ def test_ekfac_make_fx_flatten_different_batch_sizes():
 def test_ekfac_callable_model_func():
     """Test EKFAC make_fx with a plain Callable model_func."""
     _check_callable_model_func(EKFACLinearOperator)
-
-
-@mark.parametrize("backend", BACKENDS, ids=BACKENDS_IDS)
-def test_ekfac_num_loss_terms_divisible_by_batch_size(backend: str):
-    """Test that EKFAC rejects a batch whose loss terms do not match its size.
-
-    Args:
-        backend: The backend to use.
-    """
-    _check_num_loss_terms_divisible_by_batch_size(EKFACLinearOperator, backend)

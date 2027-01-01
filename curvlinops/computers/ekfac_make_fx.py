@@ -142,11 +142,6 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
     :func:`make_compute_ekfac_eigencorrection_batch`.
     """
 
-    @property
-    def _output_check_fn(self) -> Callable[[Tensor, Tensor], object]:
-        """EKFAC's 2d-output guard, exposed to :class:`LayerIO` via ``populate``."""
-        return self._rearrange_for_larger_than_2d_output
-
     def _trace_eigencorrection_batch_functions(
         self,
     ) -> tuple[dict[int, Callable], list[ParamGroup]]:
@@ -161,7 +156,7 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
         """
         traced_fns: dict[int, Callable] = {}
         mapping: list[ParamGroup] | None = None
-        for X, y in self._loop_over_data(desc="Eigencorrection tracing"):
+        for X, y, _ in self._loop_over_data(desc="Eigencorrection tracing"):
             bs = self._batch_size_fn(X)
             if bs in traced_fns:
                 continue
@@ -204,54 +199,18 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
         input_covariances, gradient_covariances = self._eigenvectors_(
             input_covariances, gradient_covariances
         )
-        corrected_eigenvalues = self._compute_eigenvalue_correction(
-            eigencorrection_fns, input_covariances, gradient_covariances
-        )
 
-        return input_covariances, gradient_covariances, corrected_eigenvalues, mapping
-
-    def _compute_eigenvalue_correction(
-        self,
-        eigencorrection_fns: dict[int, Callable],
-        input_eigvecs: dict[ParamGroupKey, Tensor],
-        gradient_eigvecs: dict[ParamGroupKey, Tensor],
-    ) -> dict[ParamGroupKey, Tensor]:
-        """Accumulate the corrected eigenvalues using pre-traced batch functions.
-
-        Args:
-            eigencorrection_fns: Pre-traced batch functions, keyed by batch size,
-                from :meth:`_trace_eigencorrection_batch_functions`.
-            input_eigvecs: Eigenvectors of the input covariances.
-            gradient_eigvecs: Eigenvectors of the gradient covariances.
-
-        Returns:
-            The corrected eigenvalues.
-        """
         corrected_eigenvalues: dict[ParamGroupKey, Tensor] = {}
 
         # Seed only for stochastic fisher types. fork_rng_with_seed isolates
         # the seed from the caller's global RNG state.
         seed = self._seed if self._fisher_type == FisherType.MC else None
-        is_averaged = self._loss_func.reduction == "mean"
-        num_data = 0
         with fork_rng_with_seed(seed), no_grad():
-            for X, y in self._loop_over_data(desc="Eigenvalue correction"):
-                self._update_num_per_example_loss_terms(X, y)
+            for X, y, weight in self._loop_over_data(desc="Eigenvalue correction"):
                 batch_size = self._batch_size_fn(X)
-                num_data += batch_size
                 eigcorrs = eigencorrection_fns[batch_size](
-                    self._params, X, y, input_eigvecs, gradient_eigvecs
+                    self._params, X, y, input_covariances, gradient_covariances
                 )
+                self._accumulate_(corrected_eigenvalues, eigcorrs, weight)
 
-                # The traced batch function returns per-batch averages. Weight them
-                # with the batch size to accumulate sums over the data points.
-                weight = batch_size if is_averaged else 1.0
-                for key, eigcorr in eigcorrs.items():
-                    self._set_or_add_(corrected_eigenvalues, key, eigcorr.mul_(weight))
-
-            # Turn the sums over the data points into averages
-            if is_averaged:
-                for eigenvalues in corrected_eigenvalues.values():
-                    eigenvalues.div_(num_data)
-
-        return corrected_eigenvalues
+        return input_covariances, gradient_covariances, corrected_eigenvalues, mapping

@@ -49,7 +49,7 @@ from benchmark_utils import (
     setup_synthetic_shakespeare_nanogpt,
 )
 from memory_profiler import memory_usage
-from torch import Tensor, cuda, device, manual_seed, nan, rand
+from torch import Tensor, cuda, device, manual_seed, nan, no_grad, rand
 from torch import compile as torch_compile
 from torch.compiler import reset as reset_compiler
 from torch.nn import Conv2d, Linear, Module
@@ -62,6 +62,7 @@ from curvlinops.computers.kfac_hooks import HooksKFACComputer, _use_params
 from curvlinops.computers.kfac_make_fx import MakeFxKFACComputer
 from curvlinops.examples import gradient_and_loss
 from curvlinops.kronecker import KroneckerProductLinearOperator
+from curvlinops.utils import fork_rng_with_seed
 
 
 def run_verbose(cmd: list[str]) -> CompletedProcess:
@@ -687,7 +688,17 @@ def make_precompute_phases(  # noqa: C901
             return (eigcorr_fns, input_eigvecs, grad_eigvecs)
 
         def ekfac_fx_correction(state):
-            return computer._compute_eigenvalue_correction(*state)
+            eigcorr_fns, input_eigvecs, grad_eigvecs = state
+            corrected = {}
+            with fork_rng_with_seed(computer._seed), no_grad():
+                loop = computer._loop_over_data(desc="Eigenvalue correction")
+                for X, y, weight in loop:
+                    batch_size = computer._batch_size_fn(X)
+                    eigcorrs = eigcorr_fns[batch_size](
+                        computer._params, X, y, input_eigvecs, grad_eigvecs
+                    )
+                    computer._accumulate_(corrected, eigcorrs, weight)
+            return corrected
 
         return (
             ("tracing", ekfac_fx_tracing),

@@ -2,12 +2,14 @@
 
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from os import path, sep
+from typing import Any
 from warnings import warn
 
 from torch import Tensor, device, dtype, tensor, zeros_like
 from torch.autograd import grad
 from torch.func import grad_and_value
 from torch.nn import Module
+from torch.utils._pytree import tree_map_
 from tqdm import tqdm
 
 from curvlinops.utils import (
@@ -52,12 +54,6 @@ class _EmpiricalRiskMixin:
     ):
         """Set up the shared state for empirical risk computation.
 
-        Note:
-            The number of data points is not needed up front. Quantities are
-            accumulated over the data with :meth:`_get_batch_weight`, the data
-            points are counted along the way, and the result is normalized at
-            the end with :meth:`_get_normalization`.
-
         Args:
             model_func: The neural network's forward pass, defining the functional
                 relationship ``(params, X) -> prediction``. Either an ``nn.Module``
@@ -70,7 +66,10 @@ class _EmpiricalRiskMixin:
                 A dictionary mapping parameter names to tensors (use
                 ``dict(model.named_parameters())``).
             data: Source from which mini-batches can be drawn, for instance a list of
-                mini-batches ``[(X, y), ...]`` or a torch ``DataLoader``.
+                mini-batches ``[(X, y), ...]`` or a torch ``DataLoader``. The result
+                is that of one batch containing all data. Hence, all batches must have
+                the same number of target entries per data point, for instance the
+                same sequence length.
             progressbar: Show a progressbar during computation.
                 Default: ``False``.
             batch_size_fn: Function that computes the batch size from input data. If
@@ -167,12 +166,15 @@ class _EmpiricalRiskMixin:
             total_loss1 = tensor(0.0, device=self.device, dtype=self.dtype)
             total_loss2 = tensor(0.0, device=self.device, dtype=self.dtype)
 
-        num_data = 0
-        for ((X1, y1), pred1, loss1, grad1), ((X2, y2), pred2, loss2, grad2) in zip(
+        for ((X1, y1), pred1, loss1, grad1, weight1), (
+            (X2, y2),
+            pred2,
+            loss2,
+            grad2,
+            weight2,
+        ) in zip(
             self._data_prediction_loss_gradient(), self._data_prediction_loss_gradient()
         ):
-            num_data += self._batch_size_fn(X1)
-
             if self.FIXED_DATA_ORDER:
                 self._check_deterministic_batch(
                     (X1, X2),
@@ -186,26 +188,14 @@ class _EmpiricalRiskMixin:
                 )
 
             if has_loss:
-                weight1 = self._get_batch_weight(X1)
-                weight2 = self._get_batch_weight(X2)
-                total_loss1.add_(loss1, alpha=weight1)
-                total_loss2.add_(loss2, alpha=weight2)
-                for tg1, g1 in zip(total_grad1, grad1):
-                    tg1.add_(g1, alpha=weight1)
-                for tg2, g2 in zip(total_grad2, grad2):
-                    tg2.add_(g2, alpha=weight2)
+                self._accumulate_((total_loss1, total_grad1), (loss1, grad1), weight1)
+                self._accumulate_((total_loss2, total_grad2), (loss2, grad2), weight2)
 
         if has_loss:
-            # Normalize both passes with the first pass's number of data points
-            scale = self._get_normalization(num_data)
-            if not allclose_report(
-                total_loss1.mul_(scale), total_loss2.mul_(scale), rtol=rtol, atol=atol
-            ):
+            if not allclose_report(total_loss1, total_loss2, rtol=rtol, atol=atol):
                 raise RuntimeError("Check for deterministic total loss failed.")
             if any(
-                not allclose_report(
-                    g1.mul_(scale), g2.mul_(scale), atol=atol, rtol=rtol
-                )
+                not allclose_report(g1, g2, atol=atol, rtol=rtol)
                 for g1, g2 in zip(total_grad1, total_grad2)
             ):
                 raise RuntimeError("Check for deterministic total gradient failed.")
@@ -286,7 +276,7 @@ class _EmpiricalRiskMixin:
 
     def _loop_over_data(
         self, desc: str | None = None
-    ) -> Iterable[tuple[Tensor | MutableMapping, Tensor]]:
+    ) -> Iterator[tuple[Tensor | MutableMapping, Tensor, float]]:
         """Yield batches of the data set, loaded to the correct device.
 
         Args:
@@ -294,7 +284,13 @@ class _EmpiricalRiskMixin:
                 disabled.
 
         Yields:
-            Mini-batches ``(X, y)``.
+            Mini-batches ``(X, y)`` and their weight for :meth:`_accumulate_`, which
+            is the batch's share of the data points seen so far (including the batch).
+
+        Raises:
+            ValueError: If a batch's number of target entries is not divisible by
+                its batch size, or if the number of target entries per data point
+                differs between batches.
         """
         data_iter = self._data
         dev = self.device
@@ -307,41 +303,70 @@ class _EmpiricalRiskMixin:
             )
             data_iter = tqdm(data_iter, desc=desc)
 
+        # We assume that looping over batches equals one pass on the stacked batches.
+        # This requires the same number of target entries per data point (e.g. the
+        # same sequence length) in all batches.
+        previous, num_data = None, 0
         for X, y in data_iter:
             if isinstance(X, Tensor):
                 X = X.to(dev)
             y = y.to(dev)
-            yield (X, y)
 
-    def _get_batch_weight(self, X: MutableMapping | Tensor) -> float:
-        """Return the weight of a batch when accumulating over the data set.
+            num_entries, batch_size = y.numel(), self._batch_size_fn(X)
+            if num_entries % batch_size != 0:
+                raise ValueError(
+                    "The number of target entries must be divisible by the batch "
+                    f"size; {num_entries=}, {batch_size=}."
+                )
+            per_datum = num_entries // batch_size
+            if previous is not None and previous != per_datum:
+                raise ValueError(
+                    "The number of target entries per data point must be the same "
+                    f"in all batches. Got {per_datum} after {previous}."
+                )
+            previous = per_datum
 
-        With ``reduction='mean'``, a batch's quantity is an average over the batch.
-        Weighting it with the batch size turns the accumulated quantity into a sum
-        over all data points, which :meth:`_get_normalization` turns into their
-        average. With ``reduction='sum'``, no weighting is needed.
+            num_data += batch_size
+            yield X, y, batch_size / num_data
+
+    def _accumulate_(
+        self, total: Any, batch: Any, weight: float, average: bool | None = None
+    ) -> None:
+        """Add a batch's quantity to the quantity accumulated over the data (in-place).
+
+        If the loss function uses ``reduction='sum'``, ``batch`` is added to
+        ``total``. For ``reduction='mean'``, ``batch`` is an average over the batch
+        and ``total`` the running average over the data points seen so far,
+        ``total = (1 - weight) * total + weight * batch``. Unlike a sum divided by the
+        number of data points at the end, the running average does not grow with
+        the number of data points.
 
         Args:
-            X: Input to the DNN.
-
-        Returns:
-            Weight of the batch.
+            total: The quantity accumulated over the previous batches. A tensor,
+                or a nested structure (PyTree) of tensors, like a list or a
+                dictionary. Tensors must be zero before the first batch. An empty
+                dictionary is filled with the first batch's quantity.
+            batch: The batch's quantity. Has the same structure as ``total``.
+            weight: The batch's weight from :meth:`_loop_over_data`.
+            average: Whether to average or to sum. ``None`` (default) infers it from
+                the loss function's reduction. Pass it for quantities that do not
+                follow the reduction, like KFAC's input covariance.
         """
-        return {"sum": 1.0, "mean": float(self._batch_size_fn(X))}[
-            self._loss_func.reduction
-        ]
+        if isinstance(total, dict) and not total:  # first batch
+            total.update(batch)
+            return
 
-    def _get_normalization(self, num_data: int) -> float:
-        """Return the factor that normalizes a quantity accumulated over the data.
+        if average is None:
+            average = self._loss_func.reduction == "mean"
 
-        Args:
-            num_data: Number of data points the quantity was accumulated over with
-                the weights from :meth:`_get_batch_weight`.
+        def update_(total_leaf: Tensor, batch_leaf: Tensor):
+            if average:
+                # ``lerp_`` would subtract the two and can overflow
+                total_leaf.mul_(1 - weight).add_(batch_leaf, alpha=weight)
+            else:
+                total_leaf.add_(batch_leaf)
 
-        Returns:
-            Normalization factor.
-        """
-        return {"sum": 1.0, "mean": 1.0 / num_data}[self._loss_func.reduction]
+        tree_map_(update_, total, batch)
 
     def _data_prediction_loss_gradient(
         self, desc: str = "batch_prediction_loss_gradient"
@@ -351,26 +376,25 @@ class _EmpiricalRiskMixin:
             Tensor,
             Tensor | None,
             list[Tensor] | None,
+            float,
         ]
     ]:
-        """Yield (input, label), prediction, loss, and gradient for each batch.
-
-        The loss and gradient are those of the batch, as the loss function returns
-        them. They are not normalized w.r.t. the data set.
+        """Yield (input, label), prediction, loss, gradient, weight for each batch.
 
         Args:
             desc: Description for the progress bar (if the progress bar is enabled).
                 Default: ``'batch_prediction_loss_gradient'``.
 
         Yields:
-            Tuple of ((input, label), prediction, loss, gradient) for each batch of
-            the data.
+            Tuple of ((input, label), prediction, loss, gradient, weight) for each
+            batch of the data. Loss and gradient are those of the batch, to be
+            accumulated with :meth:`_accumulate_` and the batch's weight.
         """
 
         def loss_fn(
             params: dict[str, Tensor], X: Tensor | MutableMapping, y: Tensor
         ) -> tuple[Tensor, Tensor]:
-            """Compute the batch loss and prediction.
+            """Compute the batch's loss and prediction.
 
             Args:
                 params: Model parameters.
@@ -385,14 +409,14 @@ class _EmpiricalRiskMixin:
 
         loss_and_grad_fn = grad_and_value(loss_fn, has_aux=True)
 
-        for X, y in self._loop_over_data(desc=desc):
+        for X, y, weight in self._loop_over_data(desc=desc):
             if self._loss_func is None:
                 prediction = self._model_func(self._params, X).detach()
-                yield (X, y), prediction, None, None
+                yield (X, y), prediction, None, None, weight
             else:
                 grad_dict, (loss, prediction) = loss_and_grad_fn(self._params, X, y)
                 grad_params = [grad_dict[k].detach() for k in self._params]
-                yield (X, y), prediction.detach(), loss.detach(), grad_params
+                yield (X, y), prediction.detach(), loss.detach(), grad_params, weight
 
     def _gradient_and_loss(self) -> tuple[list[Tensor], Tensor]:
         """Evaluate the gradient and loss on the data.
@@ -414,20 +438,10 @@ class _EmpiricalRiskMixin:
         total_grad = [zeros_like(p) for p in self._params.values()]
         params_list = list(self._params.values())
 
-        num_data = 0
         with _enable_requires_grad(params_list):
-            for X, y in self._loop_over_data(desc="gradient_and_loss"):
-                num_data += self._batch_size_fn(X)
-                weight = self._get_batch_weight(X)
-                prediction = self._model_func(self._params, X)
-                loss = self._loss_func(prediction, y)
-                grad_params = grad(loss, params_list)
-                total_loss.add_(loss.detach(), alpha=weight)
-                for total_g, g in zip(total_grad, grad_params):
-                    total_g.add_(g.detach(), alpha=weight)
-
-        normalization = self._get_normalization(num_data)
-        for total in [total_loss, *total_grad]:
-            total.mul_(normalization)
+            for X, y, weight in self._loop_over_data(desc="gradient_and_loss"):
+                loss = self._loss_func(self._model_func(self._params, X), y)
+                batch = (loss.detach(), list(grad(loss, params_list)))
+                self._accumulate_((total_loss, total_grad), batch, weight)
 
         return total_grad, total_loss
