@@ -43,8 +43,8 @@ def gradient_and_loss(
     mixin = _EmpiricalRiskMixin(
         model_func,
         loss_func,
-        params,
-        data,
+        params=params,
+        data=data,
         batch_size_fn=batch_size_fn,
         check_deterministic=False,
     )

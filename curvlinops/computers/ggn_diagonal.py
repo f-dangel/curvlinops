@@ -183,8 +183,8 @@ class GGNDiagonalComputer(_EmpiricalRiskMixin):
         super().__init__(
             model_func,
             loss_func,
-            params,
-            data,
+            params=params,
+            data=data,
             progressbar=progressbar,
             batch_size_fn=batch_size_fn,
             check_deterministic=check_deterministic,
