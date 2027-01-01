@@ -178,11 +178,7 @@ def test_NeumannInverseLinearOperator_preconditioner():
     https://student.cs.uwaterloo.ca/~cs475/CS475-Lecture-Notes.pdf page 78-82.
     """
     manual_seed(1234)
-    A = Tensor([
-        [5.0, 1.0, 1.0],
-        [1.0, 4.0, 1.0],
-        [1.0, 1.0, 3.0],
-    ]).double()
+    A = Tensor([[5.0, 1.0, 1.0], [1.0, 4.0, 1.0], [1.0, 1.0, 3.0]]).double()
     A_linop = TensorLinearOperator(A)
 
     theta = 0.3

@@ -119,9 +119,7 @@ class MakeFxKFACComputer(_BaseKFACComputer):
 
     _output_check_fn: Callable[[Tensor, Tensor], object] | None = None
 
-    def _trace_batch_functions(
-        self,
-    ) -> tuple[dict[int, Callable], list[ParamGroup]]:
+    def _trace_batch_functions(self) -> tuple[dict[int, Callable], list[ParamGroup]]:
         """Trace per-batch KFAC computation for all batch sizes in the data.
 
         Calls :func:`make_compute_kfac_batch` once per unique batch size;
@@ -166,8 +164,7 @@ class MakeFxKFACComputer(_BaseKFACComputer):
         return self._compute_kronecker_factors(self._trace_batch_functions())
 
     def _compute_kronecker_factors(
-        self,
-        traced_batch: tuple[dict[int, Callable], list[ParamGroup]],
+        self, traced_batch: tuple[dict[int, Callable], list[ParamGroup]]
     ) -> tuple[
         dict[ParamGroupKey, Tensor], dict[ParamGroupKey, Tensor], list[ParamGroup]
     ]:

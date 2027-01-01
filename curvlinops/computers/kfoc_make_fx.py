@@ -120,9 +120,7 @@ class _RearrangedGGNLinearOperator(PyTorchLinearOperator):
         return self._P.dtype
 
 
-def _top_rank_one_kron_factors(
-    per_sample_grads: Tensor,
-) -> tuple[Tensor, Tensor]:
+def _top_rank_one_kron_factors(per_sample_grads: Tensor) -> tuple[Tensor, Tensor]:
     r"""Compute Frobenius-optimal rank-1 Kronecker factors of a per-layer GGN block.
 
     Runs the top-1 SVD of the rearranged GGN operator and reshapes the

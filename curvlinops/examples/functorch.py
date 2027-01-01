@@ -345,8 +345,7 @@ def _prepare_params_and_model(
     model_func: Module | Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
     params: dict[str, Tensor],
 ) -> tuple[
-    dict[str, Tensor],
-    Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
+    dict[str, Tensor], Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor]
 ]:
     """Prepare parameters and model function for functorch computation.
 

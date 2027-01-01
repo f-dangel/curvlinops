@@ -19,12 +19,7 @@ and generalized to all linear layers with weight sharing in
 from collections.abc import Callable, Iterable, MutableMapping
 
 from torch import Tensor
-from torch.nn import (
-    BCEWithLogitsLoss,
-    CrossEntropyLoss,
-    Module,
-    MSELoss,
-)
+from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, Module, MSELoss
 
 from curvlinops._torch_base import _ChainPyTorchLinearOperator
 from curvlinops.blockdiagonal import BlockDiagonalLinearOperator
@@ -249,8 +244,7 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
 
     @staticmethod
     def _build_converters(
-        computer: _BaseKFACComputer,
-        mapping: list[ParamGroup],
+        computer: _BaseKFACComputer, mapping: list[ParamGroup]
     ) -> tuple[FromCanonicalLinearOperator, ToCanonicalLinearOperator]:
         """Build the canonical space converters.
 

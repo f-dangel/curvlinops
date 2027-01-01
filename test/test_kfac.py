@@ -225,9 +225,7 @@ def _test_weight_tying_type2(
     model = SplitConcatModel(D, bias=bias)
     loss_func = MSELoss(reduction=reduction)
     params = {n: p for n, p in model.named_parameters() if p.requires_grad}
-    data = [
-        (rand(1, 2 * D), regression_targets((1, 2 * D))),
-    ]
+    data = [(rand(1, 2 * D), regression_targets((1, 2 * D)))]
     model, loss_func, params, data, _ = change_dtype(
         (model, loss_func, params, data, None), float64
     )
@@ -377,12 +375,7 @@ def test_kfac_mc(
     )
 
     ggn = block_diagonal(
-        GGNLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        GGNLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
     kfac = KFACLinearOperator(
         model,
@@ -433,12 +426,7 @@ def test_kfac_mc_weight_sharing(
     )
 
     ggn = block_diagonal(
-        GGNLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        GGNLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
     kfac = KFACLinearOperator(
         model,
@@ -472,12 +460,7 @@ def test_kfac_one_datum(
     model, loss_func, params, data, batch_size_fn = kfac_exact_one_datum_case
 
     ggn = block_diagonal(
-        GGNLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        GGNLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
     kfac = KFACLinearOperator(
         model,
@@ -509,12 +492,7 @@ def test_kfac_mc_one_datum(
     )
 
     ggn = block_diagonal(
-        GGNLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        GGNLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
     kfac = KFACLinearOperator(
         model,
@@ -553,12 +531,7 @@ def test_kfac_ef_one_datum(
     model, loss_func, params, data, batch_size_fn = kfac_exact_one_datum_case
 
     ef = block_diagonal(
-        EFLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        EFLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
 
     kfac = KFACLinearOperator(
@@ -626,10 +599,7 @@ def test_multi_dim_output(
         manual_seed(711)
         model = Sequential(Linear(5, 4), Linear(4, 3)).to(dev)
     elif issubclass(loss, BCEWithLogitsLoss):
-        data = [
-            (X1, rand(2, 7, 5, 3)),
-            (X2, rand(4, 7, 5, 3)),
-        ]
+        data = [(X1, rand(2, 7, 5, 3)), (X2, rand(4, 7, 5, 3))]
         manual_seed(711)
         model = Sequential(Linear(5, 4), Linear(4, 3)).to(dev)
     else:
@@ -640,9 +610,7 @@ def test_multi_dim_output(
         manual_seed(711)
         # rearrange is necessary to get the expected output shape for ce loss
         model = Sequential(
-            Linear(5, 4),
-            Linear(4, 3),
-            Rearrange("batch ... c -> batch c ..."),
+            Linear(5, 4), Linear(4, 3), Rearrange("batch ... c -> batch c ...")
         ).to(dev)
 
     # KFAC for deep linear network with 4d input and output
@@ -655,9 +623,7 @@ def test_multi_dim_output(
     # KFAC for deep linear network with 4d input and equivalent 2d output
     manual_seed(711)
     model_flat = Sequential(
-        Linear(5, 4),
-        Linear(4, 3),
-        Flatten(start_dim=0, end_dim=-2),
+        Linear(5, 4), Linear(4, 3), Flatten(start_dim=0, end_dim=-2)
     ).to(dev)
     params_flat = dict(model_flat.named_parameters())
     data_flat = [
@@ -730,12 +696,7 @@ def test_expand_setting_scaling(
     # KFAC with sum reduction
     loss_func = loss(reduction="sum").to(dev)
     kfac_sum = KFACLinearOperator(
-        model,
-        loss_func,
-        params,
-        data,
-        fisher_type=fisher_type,
-        backend=backend,
+        model, loss_func, params, data, fisher_type=fisher_type, backend=backend
     )
     # FOOF does not scale the gradient covariances, even when using a mean reduction
     if fisher_type != FisherType.FORWARD_ONLY:
@@ -756,12 +717,7 @@ def test_expand_setting_scaling(
     # KFAC with mean reduction
     loss_func = loss(reduction="mean").to(dev)
     kfac_mean = KFACLinearOperator(
-        model,
-        loss_func,
-        params,
-        data,
-        fisher_type=fisher_type,
-        backend=backend,
+        model, loss_func, params, data, fisher_type=fisher_type, backend=backend
     )
     kfac_mean_mat = kfac_mean @ eye_like(kfac_mean)
 
@@ -909,12 +865,7 @@ def test_forward_only_fisher_type_exact_case(
 
     # Compute exact block-diagonal GGN
     ggn = block_diagonal(
-        GGNLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        GGNLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
 
     # Compute KFAC with `fisher_type=FisherType.FORWARD_ONLY`
@@ -988,12 +939,7 @@ def test_forward_only_fisher_type_exact_weight_sharing_case(
     data = data[setting]
 
     ggn = block_diagonal(
-        GGNLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        GGNLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
     foof = KFACLinearOperator(
         model,
@@ -1249,11 +1195,7 @@ def test_KFAC_inverse_exactly_damped_matmat(
     _skip_if_hooks_and_callable(model_func, "hooks")
 
     KFAC = KFACLinearOperator(
-        model_func,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        model_func, loss_func, params, data, batch_size_fn=batch_size_fn
     )
 
     # Exact damped inverse: inv(KFAC + delta * I)
@@ -1290,10 +1232,7 @@ def _check_make_fx_flatten_different_batch_sizes(linop_cls):
         (rand(5, 2, 3), regression_targets((5, 3))),
     ]
 
-    common_kwargs = dict(
-        check_deterministic=False,
-        fisher_type=FisherType.EMPIRICAL,
-    )
+    common_kwargs = dict(check_deterministic=False, fisher_type=FisherType.EMPIRICAL)
     hooks = linop_cls(model, loss_func, params, data, backend="hooks", **common_kwargs)
     make_fx = linop_cls(
         model, loss_func, params, data, backend="make_fx", **common_kwargs

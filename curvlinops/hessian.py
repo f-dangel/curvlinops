@@ -11,8 +11,7 @@ from curvlinops.utils import make_functional_loss
 
 
 def make_batch_hessian_vector_product(
-    f: Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
-    loss_func: Module,
+    f: Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor], loss_func: Module
 ) -> Callable[
     [dict[str, Tensor], Tensor | MutableMapping, tuple, dict[str, Tensor]],
     dict[str, Tensor],

@@ -3,21 +3,11 @@
 from math import sqrt
 
 from pytest import mark
-from torch import (
-    Generator,
-    Tensor,
-    manual_seed,
-    rand,
-    randint,
-    randn,
-)
+from torch import Generator, Tensor, manual_seed, rand, randint, randn
 from torch.func import hessian, vmap
 from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, MSELoss
 
-from curvlinops.ggn_utils import (
-    _make_single_datum_sampler,
-    loss_hessian_matrix_sqrt,
-)
+from curvlinops.ggn_utils import _make_single_datum_sampler, loss_hessian_matrix_sqrt
 from curvlinops.utils import allclose_report
 
 OUTPUT_SHAPES = [(3,), (3, 4), (3, 2, 5)]

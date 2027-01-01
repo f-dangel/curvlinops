@@ -49,20 +49,11 @@ def every_third_idxs(dim: int):
 
 SUBMATRIX_CASES = [
     # same indices for rows and columns (square matrix)
-    {
-        "row_idx_fn": even_idxs,
-        "col_idx_fn": even_idxs,
-    },
+    {"row_idx_fn": even_idxs, "col_idx_fn": even_idxs},
     # different indices for rows and columns (square matrix if dim is even)
-    {
-        "row_idx_fn": even_idxs,
-        "col_idx_fn": odd_idxs,
-    },
+    {"row_idx_fn": even_idxs, "col_idx_fn": odd_idxs},
     # different indices for rows and columns (rectangular matrix if dim>5)
-    {
-        "row_idx_fn": odd_idxs,
-        "col_idx_fn": every_third_idxs,
-    },
+    {"row_idx_fn": odd_idxs, "col_idx_fn": every_third_idxs},
 ]
 SUBMATRIX_IDS = [
     f"({case['row_idx_fn'].__name__},{case['col_idx_fn'].__name__})"

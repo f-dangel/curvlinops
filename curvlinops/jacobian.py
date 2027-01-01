@@ -28,9 +28,7 @@ def make_batch_jacobian_matrix_product(
 
     @no_grad()
     def jacobian_vector_product(
-        params: dict[str, Tensor],
-        X: Tensor | MutableMapping,
-        v: dict[str, Tensor],
+        params: dict[str, Tensor], X: Tensor | MutableMapping, v: dict[str, Tensor]
     ) -> Tensor:
         """Multiply the mini-batch Jacobian on a vector in dict format.
 

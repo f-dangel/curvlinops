@@ -178,11 +178,7 @@ def _assert_kfoc_first_order_optimality(case, fisher_type: FisherType):
 @mark.parametrize("fisher_type", [FisherType.TYPE2, FisherType.MC])
 def test_kfoc_factors_match_dense_svd(
     case: tuple[
-        Module,
-        Module,
-        dict[str, Tensor],
-        Iterable[tuple[Tensor, Tensor]],
-        object,
+        Module, Module, dict[str, Tensor], Iterable[tuple[Tensor, Tensor]], object
     ],
     fisher_type: FisherType,
 ):
@@ -204,11 +200,7 @@ def test_kfoc_factors_match_dense_svd(
 @mark.parametrize("fisher_type", [FisherType.TYPE2, FisherType.MC])
 def test_kfoc_factors_match_dense_svd_cnn(
     cnn_case: tuple[
-        Module,
-        Module,
-        dict[str, Tensor],
-        Iterable[tuple[Tensor, Tensor]],
-        object,
+        Module, Module, dict[str, Tensor], Iterable[tuple[Tensor, Tensor]], object
     ],
     fisher_type: FisherType,
 ):
@@ -228,11 +220,7 @@ def test_kfoc_factors_match_dense_svd_cnn(
 @mark.parametrize("fisher_type", [FisherType.TYPE2, FisherType.MC])
 def test_kfoc_first_order_optimality(
     case: tuple[
-        Module,
-        Module,
-        dict[str, Tensor],
-        Iterable[tuple[Tensor, Tensor]],
-        object,
+        Module, Module, dict[str, Tensor], Iterable[tuple[Tensor, Tensor]], object
     ],
     fisher_type: FisherType,
 ):
@@ -254,11 +242,7 @@ def test_kfoc_first_order_optimality(
 @mark.parametrize("fisher_type", [FisherType.TYPE2, FisherType.MC])
 def test_kfoc_first_order_optimality_cnn(
     cnn_case: tuple[
-        Module,
-        Module,
-        dict[str, Tensor],
-        Iterable[tuple[Tensor, Tensor]],
-        object,
+        Module, Module, dict[str, Tensor], Iterable[tuple[Tensor, Tensor]], object
     ],
     fisher_type: FisherType,
 ):

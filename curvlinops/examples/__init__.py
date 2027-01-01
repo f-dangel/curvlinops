@@ -4,13 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, MutableMapping
 
-from torch import (
-    Tensor,
-    device,
-    dtype,
-    einsum,
-    ones,
-)
+from torch import Tensor, device, dtype, einsum, ones
 from torch.nn import Module
 
 from curvlinops._empirical_risk import _EmpiricalRiskMixin

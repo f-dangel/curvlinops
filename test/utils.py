@@ -421,8 +421,7 @@ class Conv2dModel(Module):
         self._setting = None
         self._models = {
             "expand": Sequential(
-                Conv2d(3, 2, 4, padding=4 // 2),
-                Rearrange("batch c h w -> batch h w c"),
+                Conv2d(3, 2, 4, padding=4 // 2), Rearrange("batch c h w -> batch h w c")
             ),
             "expand-flatten": Sequential(
                 Conv2d(3, 2, 4, padding=4 // 2),
@@ -676,10 +675,7 @@ def compare_matmat(
 
 
 def compare_consecutive_matmats(
-    op: PyTorchLinearOperator,
-    num_vecs: int = 2,
-    rtol: float = 1e-5,
-    atol: float = 1e-8,
+    op: PyTorchLinearOperator, num_vecs: int = 2, rtol: float = 1e-5, atol: float = 1e-8
 ):
     """Compare applying the linear operator to two identical vectors in sequence.
 
@@ -773,9 +769,7 @@ def eye_like(A: Tensor | PyTorchLinearOperator) -> Tensor:
 
 
 def _test_inplace_activations(
-    linop_cls: type[KFACLinearOperator | EKFACLinearOperator],
-    dev: device,
-    backend: str,
+    linop_cls: type[KFACLinearOperator | EKFACLinearOperator], dev: device, backend: str
 ):
     """Test that (E)KFAC works if the network has in-place activations.
 
