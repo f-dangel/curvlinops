@@ -100,7 +100,7 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
-        check_deterministic: bool = True,
+        check_deterministic: bool | None = None,
         seed: int = 2_147_483_647,
         fisher_type: str = FisherType.MC,
         mc_samples: int = 1,
@@ -141,8 +141,12 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
             data: A data loader containing the data of the Fisher/GGN.
             progressbar: Whether to show a progress bar when computing the Kronecker
                 factors. Defaults to ``False``.
-            check_deterministic: Whether to check that the linear operator is
-                deterministic. Defaults to ``True``.
+            check_deterministic: Whether to check that the data and model are
+                deterministic, which makes additional passes over the data. If
+                ``None`` (default), the check runs and a warning points out its
+                cost. Pass ``True`` to run it without the warning, or ``False``
+                to skip it once you have verified that your model and data are
+                deterministic.
             seed: The seed for the random number generator used to draw labels
                 from the model's predictive distribution. Defaults to ``2147483647``.
             fisher_type: The type of Fisher/GGN to approximate.

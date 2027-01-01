@@ -62,7 +62,9 @@ loss_function = nn.MSELoss(reduction="mean").to(DEVICE)
 # We are ready to setup the linear operator. In this example, we will use the Hessian.
 
 data = [(X1, y1), (X2, y2)]
-H = HessianLinearOperator(model, loss_function, params, data).to_scipy()
+H = HessianLinearOperator(
+    model, loss_function, params, data, check_deterministic=True
+).to_scipy()
 
 # %%
 #
@@ -202,8 +204,9 @@ assert allclose_report(
 # the linear operator's progress bar, which allows us to count the number of
 # matrix-vector products invoked by both eigen-solvers:
 
+# The first Hessian above already checked that model and data are deterministic
 H = HessianLinearOperator(
-    model, loss_function, params, data, progressbar=True
+    model, loss_function, params, data, progressbar=True, check_deterministic=False
 ).to_scipy()
 
 # determine number of matrix-vector products used by `eigsh`

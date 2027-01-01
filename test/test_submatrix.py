@@ -81,7 +81,14 @@ def setup_submatrix_linear_operator(case, operator_case, submatrix_case):
     row_idxs = submatrix_case["row_idx_fn"](dim)
     col_idxs = submatrix_case["col_idx_fn"](dim)
 
-    A = operator_case(model_func, loss_func, params, data, batch_size_fn=batch_size_fn)
+    A = operator_case(
+        model_func,
+        loss_func,
+        params,
+        data,
+        batch_size_fn=batch_size_fn,
+        check_deterministic=False,
+    )
     A_sub = SubmatrixLinearOperator(A, row_idxs, col_idxs)
 
     A_functorch = CURVATURE_IN_FUNCTORCH[operator_case](

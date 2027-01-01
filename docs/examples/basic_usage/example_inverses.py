@@ -81,7 +81,7 @@ loss_function = MSELoss(reduction="mean").to(DEVICE, DTYPE)
 # First,  we set up a linear operator for the damped GGN/Fisher
 
 data = [(X1, y1), (X2, y2)]
-GGN = GGNLinearOperator(model, loss_function, params, data)
+GGN = GGNLinearOperator(model, loss_function, params, data, check_deterministic=True)
 shapes = [p.shape for p in params.values()]
 delta = 1e-2
 damping = delta * IdentityLinearOperator(shapes, GGN.device, DTYPE)

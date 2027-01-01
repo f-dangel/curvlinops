@@ -25,6 +25,14 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Added/New
 
+- Linear operators warn if `check_deterministic` is not passed, because the
+  determinism check makes additional passes over the data. The check still
+  runs by default. Pass `check_deterministic=True` to keep it without the
+  warning, or `False` to skip it once you know that model and data are
+  deterministic
+  ([issue](https://github.com/f-dangel/curvlinops/issues/153),
+  [PR](https://github.com/f-dangel/curvlinops/pull/318))
+
 - Add `KFOCLinearOperator` — Frobenius-optimal rank-one Kronecker
   approximation of each per-layer GGN block, obtained via the top singular
   pair of the block's Van Loan rearrangement (bias-only blocks store the

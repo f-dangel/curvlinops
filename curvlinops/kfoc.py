@@ -53,7 +53,7 @@ class KFOCLinearOperator(KFACLinearOperator):
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
-        check_deterministic: bool = True,
+        check_deterministic: bool | None = None,
         seed: int = 2_147_483_647,
         fisher_type: str = FisherType.MC,
         mc_samples: int = 1,
@@ -70,7 +70,12 @@ class KFOCLinearOperator(KFACLinearOperator):
             params: Parameter dict.
             data: Iterable of a single ``(X, y)`` batch.
             progressbar: Whether to show a progress bar.
-            check_deterministic: Whether to run the determinism check on init.
+            check_deterministic: Whether to check that the data and model are
+                deterministic, which makes additional passes over the data. If
+                ``None`` (default), the check runs and a warning points out its
+                cost. Pass ``True`` to run it without the warning, or ``False``
+                to skip it once you have verified that your model and data are
+                deterministic.
             seed: Seed for the random number generator used to draw labels
                 from the model's predictive distribution. Only used when
                 ``fisher_type == FisherType.MC``. Defaults to ``2147483647``.

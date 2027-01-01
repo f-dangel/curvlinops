@@ -24,7 +24,13 @@ def test_GGNDiagonalComputer(case, kwargs: dict):
     model_func, loss_func, params, data, batch_size_fn = change_dtype(case, float64)
 
     diag = GGNDiagonalComputer(
-        model_func, loss_func, params, data, batch_size_fn=batch_size_fn, **kwargs
+        model_func,
+        loss_func,
+        params,
+        data,
+        batch_size_fn=batch_size_fn,
+        check_deterministic=False,
+        **kwargs,
     ).compute()
     assert len(diag) == len(params)
     for d, p in zip(diag.values(), params.values()):
@@ -52,7 +58,13 @@ def test_GGNDiagonalComputer_sequential_consistency(case, kwargs: dict):
     model_func, loss_func, params, data, batch_size_fn = change_dtype(case, float64)
 
     computer = GGNDiagonalComputer(
-        model_func, loss_func, params, data, batch_size_fn=batch_size_fn, **kwargs
+        model_func,
+        loss_func,
+        params,
+        data,
+        batch_size_fn=batch_size_fn,
+        check_deterministic=False,
+        **kwargs,
     )
     diag1 = computer.compute()
     diag2 = computer.compute()
@@ -68,7 +80,11 @@ def test_GGNDiagonalComputer_mc_different_seed(case):
     """
     model_func, loss_func, params, data, batch_size_fn = change_dtype(case, float64)
     args = (model_func, loss_func, params, data)
-    kwargs = {"batch_size_fn": batch_size_fn, "mc_samples": 1}
+    kwargs = {
+        "batch_size_fn": batch_size_fn,
+        "mc_samples": 1,
+        "check_deterministic": False,
+    }
 
     diag1 = GGNDiagonalComputer(*args, **kwargs, seed=0).compute()
     diag2 = GGNDiagonalComputer(*args, **kwargs, seed=1).compute()
