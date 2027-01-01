@@ -84,6 +84,16 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Fixed/Removed
 
+- **Backward-incompatible:** Remove the `num_per_example_loss_terms` argument of
+  `KFACLinearOperator`, `EKFACLinearOperator`, `HessianLinearOperator` and
+  `EFLinearOperator`. Stop passing it: KFAC and EKFAC now read the number of
+  per-example loss terms (e.g. the sequence length) from each batch, which
+  saves a pass over the data, and the Hessian and EF ignored it. The number
+  must be the same in all batches, otherwise an error is raised. Before,
+  batches with different numbers could silently give a wrongly scaled KFAC
+  with `backend="hooks"`
+  ([PR](https://github.com/f-dangel/curvlinops/pull/319))
+
 - **Backward-incompatible:** Require Python 3.12 or newer. The last release for
   Python 3.10 and 3.11 is 3.0.1. Python 3.10 has reached its end of life, and
   PyTorch supports it only up to version 2.14
@@ -121,16 +131,6 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   ([example](https://curvlinops.readthedocs.io/en/latest/basic_usage/example_trace_diagonal_estimation.html)).
   The squared Frobenius norm of `A` is the trace of `A.adjoint() @ A`.
   ([PR](https://github.com/f-dangel/curvlinops/pull/316))
-
-- **Backward-incompatible:** Remove the `num_per_example_loss_terms` argument of
-  `KFACLinearOperator` and `EKFACLinearOperator`. The number of per-example loss
-  terms (e.g. the sequence length) is now read from each batch, which no longer
-  requires a pass over the data. It must be the same in all batches, otherwise
-  an error is raised. Before, batches with different numbers could silently
-  yield a wrongly scaled KFAC with `backend="hooks"`. The argument is also
-  removed from `HessianLinearOperator` and `EFLinearOperator`, which accepted
-  but ignored it
-  ([PR](https://github.com/f-dangel/curvlinops/pull/319))
 
 ### Internal
 
