@@ -25,6 +25,32 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Added/New
 
+- Create several `KFACLinearOperator`s, `EKFACLinearOperator`s or
+  `KFOCLinearOperator`s for one model, e.g. one per training step, without
+  tracing the model each time. With `backend="make_fx"`, the model is traced
+  again only for a new batch size
+  ([PR](https://github.com/f-dangel/curvlinops/pull/351)):
+  ```python
+  kwargs = dict(fisher_type=FisherType.MC, backend="make_fx")
+  computer = KFACLinearOperator.computer(model, loss_func, **kwargs)
+  K = KFACLinearOperator.from_computer(computer, params, data)
+  K = KFACLinearOperator.from_computer(computer, new_params, new_data)
+  ```
+  - `computer` takes the constructor's arguments without `params` and `data`
+    (PRs [349](https://github.com/f-dangel/curvlinops/pull/349),
+    [350](https://github.com/f-dangel/curvlinops/pull/350))
+  - The computers take the parameter values and the data when they compute,
+    not when they are created
+    (PRs [340](https://github.com/f-dangel/curvlinops/pull/340),
+    [341](https://github.com/f-dangel/curvlinops/pull/341),
+    [342](https://github.com/f-dangel/curvlinops/pull/342),
+    [343](https://github.com/f-dangel/curvlinops/pull/343),
+    [344](https://github.com/f-dangel/curvlinops/pull/344),
+    [347](https://github.com/f-dangel/curvlinops/pull/347))
+  - The `make_fx` computers keep their traces between computations
+    (PRs [345](https://github.com/f-dangel/curvlinops/pull/345),
+    [346](https://github.com/f-dangel/curvlinops/pull/346))
+
 - `EKFACLinearOperator` supports models with several predictions per data
   point, like a sequence or one class per pixel, with all Fisher types.
   `FisherType.EMPIRICAL` uses one gradient per data point, like
