@@ -103,6 +103,9 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   `EFLinearOperator`
   ([PR](https://github.com/f-dangel/curvlinops/pull/319))
 
+- **Backward-incompatible:** Require PyTorch 2.3 or newer
+  ([PR](https://github.com/f-dangel/curvlinops/pull/328))
+
 - **Backward-incompatible:** Require Python 3.12 or newer. The last release for
   Python 3.10 and 3.11 is 3.0.1. Python 3.10 has reached its end of life, and
   PyTorch supports it only up to version 2.14

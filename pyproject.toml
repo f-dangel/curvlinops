@@ -34,7 +34,7 @@ classifiers = [
 dynamic = ["version"]
 # Dependencies of the project:
 dependencies = [
-    "torch>=2.0", # introduces torch.func
+    "torch>=2.3", # introduces tree_map_ over multiple trees
     "scipy>=1.0.0", # introduces LSMR
     "numpy>=1.21.0", # compatible with modern Python versions
     "tqdm>=4.0.0", # compatible with modern Python versions

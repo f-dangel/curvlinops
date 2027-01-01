@@ -9,6 +9,7 @@ from torch import Tensor, device, dtype, tensor, zeros_like
 from torch.autograd import grad
 from torch.func import grad_and_value
 from torch.nn import Module
+from torch.utils._pytree import tree_map_
 from tqdm import tqdm
 
 from curvlinops.utils import (
@@ -350,11 +351,7 @@ class _EmpiricalRiskMixin:
             yield X, y, batch_size / num_data
 
     def _accumulate_(
-        self,
-        total: Tensor | list[Tensor] | dict[Any, Tensor],
-        batch: Tensor | list[Tensor] | dict[Any, Tensor],
-        weight: float,
-        average: bool | None = None,
+        self, total: Any, batch: Any, weight: float, average: bool | None = None
     ) -> None:
         """Add a batch's quantity to the quantity accumulated over the data (in-place).
 
@@ -366,8 +363,8 @@ class _EmpiricalRiskMixin:
 
         Args:
             total: The quantity accumulated over the previous batches. A tensor,
-                or a list or dictionary of tensors. Tensors must be zero before the
-                first batch.
+                or a nested structure (PyTree) of tensors, like a list or a
+                dictionary. Tensors must be zero before the first batch.
             batch: The batch's quantity. Has the same structure as ``total``.
             weight: The batch's weight from :meth:`_loop_over_data`.
             average: Whether to average or to sum. If ``None`` (default), average
@@ -376,16 +373,13 @@ class _EmpiricalRiskMixin:
         if average is None:
             average = self._loss_func.reduction == "mean"
 
-        if isinstance(total, Tensor) and average:
-            total.lerp_(batch, weight)
-        elif isinstance(total, Tensor):
-            total.add_(batch)
-        elif isinstance(total, dict):
-            for key, value in batch.items():
-                self._accumulate_(total[key], value, weight, average)
-        else:
-            for total_entry, batch_entry in zip(total, batch):
-                self._accumulate_(total_entry, batch_entry, weight, average)
+        def update_(total_leaf: Tensor, batch_leaf: Tensor):
+            if average:
+                total_leaf.lerp_(batch_leaf, weight)
+            else:
+                total_leaf.add_(batch_leaf)
+
+        tree_map_(update_, total, batch)
 
     def _get_normalization_factor(self, X: MutableMapping | Tensor, y: Tensor) -> float:
         """Return the correction factor for correct normalization over the data set.
