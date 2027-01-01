@@ -135,8 +135,8 @@ def _top_rank_one_kron_factors(per_sample_grads: Tensor) -> tuple[Tensor, Tensor
         Tuple ``(S_1, S_2)`` with shapes ``(d_out, d_out)`` and
         ``(d_in, d_in)`` such that ``S_1 (otimes) S_2`` is the best
         Frobenius rank-one Kronecker approximation of :math:`\mathbf{G}`.
-        Their joint sign is chosen such that the trace of ``S_1`` is
-        non-negative. Factors are not symmetrized or PSD-projected.
+        They are symmetrized, and their joint sign is chosen such that the
+        trace of ``S_1`` is non-negative. They are not PSD-projected.
 
     Raises:
         ArpackError: If ``svds`` fails for a reason other than the
@@ -173,7 +173,8 @@ def _top_rank_one_kron_factors(per_sample_grads: Tensor) -> tuple[Tensor, Tensor
     # for which they are positive semi-definite
     if S_1.trace() < 0:
         S_1, S_2 = S_1.neg_(), S_2.neg_()
-    return S_1, S_2
+    # The best factors are symmetric. Remove the asymmetry from rounding
+    return (S_1 + S_1.T) / 2, (S_2 + S_2.T) / 2
 
 
 class MakeFxKFOCComputer(_BaseKFACComputer):

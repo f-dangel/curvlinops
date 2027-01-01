@@ -24,12 +24,12 @@ class KFOCLinearOperator(KFACLinearOperator):
     via the top singular pair of the block's Van Loan rearrangement
     :math:`\mathcal{R}(\mathbf{G})`. The singular pair determines the factors up
     to their joint sign, which is chosen such that both are positive
-    semi-definite.
+    semi-definite. The factors are symmetrized.
 
     .. warning::
-       Beyond the sign, symmetry and PSD-ness of :math:`\mathbf{S}_1`,
-       :math:`\mathbf{S}_2` are not enforced or checked. Verify before using
-       KFOC factors with routines that assume them (e.g., ``inverse``,
+       Beyond the sign, PSD-ness of :math:`\mathbf{S}_1`,
+       :math:`\mathbf{S}_2` is not enforced or checked. Verify before using
+       KFOC factors with routines that assume it (e.g., ``inverse``,
        ``eigh``, ``logdet``).
 
     Scope:

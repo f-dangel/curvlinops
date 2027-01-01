@@ -124,8 +124,10 @@ def _assert_kfoc_factors_match_dense_svd(case, fisher_type: FisherType):
             K_l = K_canonical[offset : offset + n, offset : offset + n]
             # The reference's joint sign is arbitrary, but its Kron product is not
             assert allclose_report(K_l, kron(S_1_ref, S_2_ref))
-            # KFOC chooses the joint sign such that both factors are PSD
+            # KFOC symmetrizes both factors and chooses their joint sign
+            # such that they are PSD
             for factor in block:
+                assert factor.equal(factor.T)
                 eigenvalues = eigvalsh(factor)  # in ascending order
                 assert eigenvalues[0] >= -1e-8 * eigenvalues[-1]
             offset += n
