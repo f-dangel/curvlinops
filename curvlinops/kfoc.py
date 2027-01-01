@@ -106,3 +106,30 @@ class KFOCLinearOperator(KFACLinearOperator):
             batch_size_fn=batch_size_fn,
             backend="make_fx",
         )
+
+    @classmethod
+    def computer(
+        cls,
+        model_func: Module
+        | Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
+        loss_func: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
+        backend: str = "make_fx",
+        **kwargs,
+    ) -> MakeFxKFOCComputer:
+        """Create the computer that a linear operator with these arguments uses.
+
+        Takes the same arguments as this linear operator's constructor, except
+        ``params`` and ``data``.
+
+        Args:
+            model_func: The neural network's forward pass, see the constructor.
+            loss_func: The loss function.
+            backend: The backend that computes the factors. KFOC has only
+                ``"make_fx"``.
+            **kwargs: The constructor's other keyword arguments, with the same
+                meaning and defaults.
+
+        Returns:
+            The computer.
+        """
+        return super().computer(model_func, loss_func, backend=backend, **kwargs)
