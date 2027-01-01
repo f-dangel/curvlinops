@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from os import path, sep
+from typing import Any
 from warnings import warn
 
 from torch import Tensor, device, dtype, tensor, zeros_like
@@ -345,6 +346,66 @@ class _EmpiricalRiskMixin:
             previous = per_datum
 
             yield (X, y)
+
+    def _loop_over_data_and_weights(
+        self, desc: str | None = None
+    ) -> Iterator[tuple[Tensor | MutableMapping, Tensor, float]]:
+        """Yield batches of the data set, each with its weight for :meth:`_accumulate_`.
+
+        Args:
+            desc: Description for the progress bar. Will be ignored if progressbar is
+                disabled.
+
+        Yields:
+            Mini-batches ``(X, y)`` and their weight, which is the batch's share of
+            the data points seen so far (including the batch).
+        """
+        num_data = 0
+        for X, y in self._loop_over_data(desc=desc):
+            batch_size = self._batch_size_fn(X)
+            num_data += batch_size
+            yield X, y, batch_size / num_data
+
+    def _accumulate_(
+        self,
+        total: Tensor | list[Tensor] | dict[Any, Tensor],
+        batch: Tensor | list[Tensor] | dict[Any, Tensor],
+        weight: float,
+        average: bool | None = None,
+    ) -> None:
+        """Add a batch's quantity to the quantity accumulated over the data (in-place).
+
+        If ``average`` is ``False``, ``batch`` is added to ``total``. Otherwise,
+        ``batch`` is an average over the batch and ``total`` the running average
+        over the data points seen so far, ``total += weight * (batch - total)``.
+        Unlike a sum that is divided by the number of data points at the end, the
+        running average does not grow with the number of data points.
+
+        Args:
+            total: The quantity accumulated over the previous batches. A tensor,
+                or a list or dictionary of tensors. Tensors must be zero before the
+                first batch. Entries that are missing in a dictionary are set.
+            batch: The batch's quantity. Has the same structure as ``total``.
+            weight: The batch's weight from :meth:`_loop_over_data_and_weights`.
+            average: Whether to average or to sum. If ``None`` (default), average
+                if the loss function uses ``reduction='mean'``.
+        """
+        if average is None:
+            average = self._loss_func.reduction == "mean"
+
+        if isinstance(total, Tensor) and average:
+            total.lerp_(batch, weight)
+        elif isinstance(total, Tensor):
+            total.add_(batch)
+        elif isinstance(total, dict):
+            for key, value in batch.items():
+                if key in total:
+                    self._accumulate_(total[key], value, weight, average)
+                else:
+                    total[key] = value
+        else:
+            for total_entry, batch_entry in zip(total, batch):
+                self._accumulate_(total_entry, batch_entry, weight, average)
 
     def _get_normalization_factor(self, X: MutableMapping | Tensor, y: Tensor) -> float:
         """Return the correction factor for correct normalization over the data set.

@@ -3,11 +3,12 @@
 from warnings import catch_warnings, simplefilter
 
 from pytest import mark, raises
-from torch import Tensor, rand
+from torch import Tensor, cat, rand, zeros
 from torch.nn import Linear, MSELoss
 
 from curvlinops import GGNLinearOperator, KFACLinearOperator
 from curvlinops._empirical_risk import _EmpiricalRiskMixin
+from curvlinops.utils import allclose_report
 
 
 class _DummyMixin(_EmpiricalRiskMixin):
@@ -94,3 +95,28 @@ def test_model_func_and_params_validation():
     # Old-style list params raises TypeError with migration hint
     with raises(TypeError, match="params must be a dict"):
         _DummyMixin(model, loss, list(model.parameters()), data, **no_check)
+
+
+@mark.parametrize("reduction", ["mean", "sum"])
+def test_accumulate_(reduction: str):
+    """Accumulating over batches of different size yields the quantity on all data.
+
+    Args:
+        reduction: The loss function's reduction.
+    """
+    model = Linear(2, 1)
+    data = [(rand(n, 2), rand(n, 1)) for n in [3, 1, 5]]
+    params, loss = dict(model.named_parameters()), MSELoss(reduction=reduction)
+    mixin = _DummyMixin(model, loss, params, data, check_deterministic=False)
+    reduce = {"mean": Tensor.mean, "sum": Tensor.sum}[reduction]
+
+    tensor, tensors, dictionary = zeros(2), [zeros(2)], {}
+    for X, _, weight in mixin._loop_over_data_and_weights():
+        batch = reduce(X, 0)
+        mixin._accumulate_(tensor, batch, weight)
+        mixin._accumulate_(tensors, [batch], weight)
+        mixin._accumulate_(dictionary, {"key": batch.clone()}, weight)
+
+    truth = reduce(cat([X for X, _ in data]), 0)
+    for total in [tensor, tensors[0], dictionary["key"]]:
+        assert allclose_report(total, truth)
