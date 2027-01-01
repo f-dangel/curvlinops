@@ -358,7 +358,7 @@ class _EmpiricalRiskMixin:
         If the loss function uses ``reduction='sum'``, ``batch`` is added to
         ``total``. For ``reduction='mean'``, ``batch`` is an average over the batch
         and ``total`` the running average over the data points seen so far,
-        ``total += weight * (batch - total)``. Unlike a sum that is divided by the
+        ``total = (1 - weight) * total + weight * batch``. Unlike a sum divided by the
         number of data points at the end, the running average does not grow with
         the number of data points.
 
@@ -373,7 +373,8 @@ class _EmpiricalRiskMixin:
 
         def update_(total_leaf: Tensor, batch_leaf: Tensor):
             if average:
-                total_leaf.lerp_(batch_leaf, weight)
+                # ``lerp_`` would subtract the two and can overflow
+                total_leaf.mul_(1 - weight).add_(batch_leaf, alpha=weight)
             else:
                 total_leaf.add_(batch_leaf)
 
