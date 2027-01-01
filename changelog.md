@@ -146,8 +146,8 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Internal
 
-- Matrix-vector products and the GGN diagonal accumulate batches with one
-  shared helper
+- Matrix-vector products, the GGN diagonal, the gradient and the determinism
+  check accumulate batches with one shared helper
   ([PR](https://github.com/f-dangel/curvlinops/pull/328))
 
 - The KFAC computers no longer flatten the model output. Both backends call one

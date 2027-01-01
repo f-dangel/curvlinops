@@ -189,7 +189,13 @@ class _EmpiricalRiskMixin:
             total_loss1 = tensor(0.0, device=self.device, dtype=self.dtype)
             total_loss2 = tensor(0.0, device=self.device, dtype=self.dtype)
 
-        for ((X1, y1), pred1, loss1, grad1), ((X2, y2), pred2, loss2, grad2) in zip(
+        for ((X1, y1), pred1, loss1, grad1, weight1), (
+            (X2, y2),
+            pred2,
+            loss2,
+            grad2,
+            weight2,
+        ) in zip(
             self._data_prediction_loss_gradient(), self._data_prediction_loss_gradient()
         ):
             if self.FIXED_DATA_ORDER:
@@ -205,12 +211,8 @@ class _EmpiricalRiskMixin:
                 )
 
             if has_loss:
-                total_loss1.add_(loss1)
-                total_loss2.add_(loss2)
-                for tg1, g1 in zip(total_grad1, grad1):
-                    tg1.add_(g1)
-                for tg2, g2 in zip(total_grad2, grad2):
-                    tg2.add_(g2)
+                self._accumulate_((total_loss1, total_grad1), (loss1, grad1), weight1)
+                self._accumulate_((total_loss2, total_grad2), (loss2, grad2), weight2)
 
         if has_loss:
             if not allclose_report(total_loss1, total_loss2, rtol=rtol, atol=atol):
@@ -350,16 +352,15 @@ class _EmpiricalRiskMixin:
             num_data += batch_size
             yield X, y, batch_size / num_data
 
-    def _accumulate_(
-        self, total: Any, batch: Any, weight: float, average: bool | None = None
-    ) -> None:
+    def _accumulate_(self, total: Any, batch: Any, weight: float) -> None:
         """Add a batch's quantity to the quantity accumulated over the data (in-place).
 
-        If ``average`` is ``False``, ``batch`` is added to ``total``. Otherwise,
-        ``batch`` is an average over the batch and ``total`` the running average
-        over the data points seen so far, ``total += weight * (batch - total)``.
-        Unlike a sum that is divided by the number of data points at the end, the
-        running average does not grow with the number of data points.
+        If the loss function uses ``reduction='sum'``, ``batch`` is added to
+        ``total``. For ``reduction='mean'``, ``batch`` is an average over the batch
+        and ``total`` the running average over the data points seen so far,
+        ``total += weight * (batch - total)``. Unlike a sum that is divided by the
+        number of data points at the end, the running average does not grow with
+        the number of data points.
 
         Args:
             total: The quantity accumulated over the previous batches. A tensor,
@@ -367,11 +368,8 @@ class _EmpiricalRiskMixin:
                 dictionary. Tensors must be zero before the first batch.
             batch: The batch's quantity. Has the same structure as ``total``.
             weight: The batch's weight from :meth:`_loop_over_data`.
-            average: Whether to average or to sum. If ``None`` (default), average
-                if the loss function uses ``reduction='mean'``.
         """
-        if average is None:
-            average = self._loss_func.reduction == "mean"
+        average = self._loss_func.reduction == "mean"
 
         def update_(total_leaf: Tensor, batch_leaf: Tensor):
             if average:
@@ -381,20 +379,6 @@ class _EmpiricalRiskMixin:
 
         tree_map_(update_, total, batch)
 
-    def _get_normalization_factor(self, X: MutableMapping | Tensor, y: Tensor) -> float:
-        """Return the correction factor for correct normalization over the data set.
-
-        Args:
-            X: Input to the DNN.
-            y: Ground truth.
-
-        Returns:
-            Normalization factor.
-        """
-        return {"sum": 1.0, "mean": self._batch_size_fn(X) / self._N_data}[
-            self._loss_func.reduction
-        ]
-
     def _data_prediction_loss_gradient(
         self, desc: str = "batch_prediction_loss_gradient"
     ) -> Iterator[
@@ -403,52 +387,47 @@ class _EmpiricalRiskMixin:
             Tensor,
             Tensor | None,
             list[Tensor] | None,
+            float,
         ]
     ]:
-        """Yield (input, label), prediction, loss, and gradient for each batch.
+        """Yield (input, label), prediction, loss, gradient, weight for each batch.
 
         Args:
             desc: Description for the progress bar (if the progress bar is enabled).
                 Default: ``'batch_prediction_loss_gradient'``.
 
         Yields:
-            Tuple of ((input, label), prediction, loss, gradient) for each batch of
-            the data.
+            Tuple of ((input, label), prediction, loss, gradient, weight) for each
+            batch of the data. Loss and gradient are those of the batch, to be
+            accumulated with :meth:`_accumulate_` and the batch's weight.
         """
 
         def loss_fn(
-            params: dict[str, Tensor],
-            X: Tensor | MutableMapping,
-            y: Tensor,
-            normalization_factor: float,
+            params: dict[str, Tensor], X: Tensor | MutableMapping, y: Tensor
         ) -> tuple[Tensor, Tensor]:
-            """Compute normalized loss and prediction.
+            """Compute the batch's loss and prediction.
 
             Args:
                 params: Model parameters.
                 X: Input to the model.
                 y: Ground truth.
-                normalization_factor: Normalization factor for the loss.
 
             Returns:
                 Tuple of (loss, prediction).
             """
             pred = self._model_func(params, X)
-            return self._loss_func(pred, y).mul_(normalization_factor), pred
+            return self._loss_func(pred, y), pred
 
         loss_and_grad_fn = grad_and_value(loss_fn, has_aux=True)
 
-        for X, y, _ in self._loop_over_data(desc=desc):
+        for X, y, weight in self._loop_over_data(desc=desc):
             if self._loss_func is None:
                 prediction = self._model_func(self._params, X).detach()
-                yield (X, y), prediction, None, None
+                yield (X, y), prediction, None, None, weight
             else:
-                normalization_factor = self._get_normalization_factor(X, y)
-                grad_dict, (loss, prediction) = loss_and_grad_fn(
-                    self._params, X, y, normalization_factor
-                )
+                grad_dict, (loss, prediction) = loss_and_grad_fn(self._params, X, y)
                 grad_params = [grad_dict[k].detach() for k in self._params]
-                yield (X, y), prediction.detach(), loss.detach(), grad_params
+                yield (X, y), prediction.detach(), loss.detach(), grad_params, weight
 
     def _gradient_and_loss(self) -> tuple[list[Tensor], Tensor]:
         """Evaluate the gradient and loss on the data.
@@ -471,13 +450,9 @@ class _EmpiricalRiskMixin:
         params_list = list(self._params.values())
 
         with _enable_requires_grad(params_list):
-            for X, y, _ in self._loop_over_data(desc="gradient_and_loss"):
-                normalization_factor = self._get_normalization_factor(X, y)
-                prediction = self._model_func(self._params, X)
-                loss = self._loss_func(prediction, y).mul_(normalization_factor)
-                grad_params = grad(loss, params_list)
-                total_loss.add_(loss.detach())
-                for total_g, g in zip(total_grad, grad_params):
-                    total_g.add_(g.detach())
+            for X, y, weight in self._loop_over_data(desc="gradient_and_loss"):
+                loss = self._loss_func(self._model_func(self._params, X), y)
+                batch = (loss.detach(), list(grad(loss, params_list)))
+                self._accumulate_((total_loss, total_grad), batch, weight)
 
         return total_grad, total_loss
