@@ -1,8 +1,10 @@
 """Contains LinearOperator implementation of EKFAC approximation of the Fisher/GGN."""
 
+from torch import Tensor
+
 from curvlinops._torch_base import _ChainPyTorchLinearOperator
 from curvlinops.blockdiagonal import BlockDiagonalLinearOperator
-from curvlinops.computers._base import ParamGroup
+from curvlinops.computers._base import ParamGroup, ParamGroupKey
 from curvlinops.computers.ekfac_hooks import HooksEKFACComputer
 from curvlinops.computers.ekfac_make_fx import MakeFxEKFACComputer
 from curvlinops.eigh import EighDecomposedLinearOperator
@@ -32,20 +34,23 @@ class EKFACLinearOperator(KFACLinearOperator):
     }
 
     @staticmethod
-    def _compute_canonical_op(
-        computer: HooksEKFACComputer | MakeFxEKFACComputer,
+    def _assemble_canonical_op(
+        input_eigvecs: dict[ParamGroupKey, Tensor],
+        gradient_eigvecs: dict[ParamGroupKey, Tensor],
+        corrected_eigenvalues: dict[ParamGroupKey, Tensor],
+        mapping: list[ParamGroup],
     ) -> tuple[BlockDiagonalLinearOperator, list[ParamGroup]]:
-        """Compute EKFAC factors and assemble the canonical block-diagonal operator.
+        """Assemble the canonical block-diagonal operator from EKFAC's factors.
 
         Args:
-            computer: An EKFAC computer instance (hooks or FX backend).
+            input_eigvecs: The input covariance's eigenvectors of each parameter group.
+            gradient_eigvecs: The gradient covariance's eigenvectors of each group.
+            corrected_eigenvalues: The corrected eigenvalues of each parameter group.
+            mapping: List of parameter groups.
 
         Returns:
             Tuple of (block diagonal operator in canonical basis, mapping).
         """
-        input_eigvecs, gradient_eigvecs, corrected_eigenvalues, mapping = (
-            computer.compute()
-        )
         bases = []
         corrections = []
         for group in mapping:

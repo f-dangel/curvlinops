@@ -23,7 +23,7 @@ from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, Module, MSELoss
 
 from curvlinops._torch_base import _ChainPyTorchLinearOperator
 from curvlinops.blockdiagonal import BlockDiagonalLinearOperator
-from curvlinops.computers._base import ParamGroup, _BaseKFACComputer
+from curvlinops.computers._base import ParamGroup, ParamGroupKey, _BaseKFACComputer
 from curvlinops.computers.kfac_hooks import HooksKFACComputer
 from curvlinops.computers.kfac_make_fx import MakeFxKFACComputer
 from curvlinops.kfac_utils import (
@@ -206,23 +206,26 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
             batch_size_fn=batch_size_fn,
         )
         # KFAC = P @ K @ PT
-        K, mapping = self._compute_canonical_op(computer)
+        K, mapping = self._assemble_canonical_op(*computer.compute())
         P, PT = self._build_converters(computer, mapping)
         super().__init__(P, K, PT)
 
     @staticmethod
-    def _compute_canonical_op(
-        computer: _BaseKFACComputer,
+    def _assemble_canonical_op(
+        input_covariances: dict[ParamGroupKey, Tensor],
+        gradient_covariances: dict[ParamGroupKey, Tensor],
+        mapping: list[ParamGroup],
     ) -> tuple[BlockDiagonalLinearOperator, list[ParamGroup]]:
-        """Compute Kronecker factors and assemble the canonical block-diagonal operator.
+        """Assemble the canonical block-diagonal operator from the Kronecker factors.
 
         Args:
-            computer: A KFAC computer instance.
+            input_covariances: The input covariance of each parameter group.
+            gradient_covariances: The gradient covariance of each parameter group.
+            mapping: List of parameter groups.
 
         Returns:
             Tuple of (block diagonal operator in canonical basis, mapping).
         """
-        input_covariances, gradient_covariances, mapping = computer.compute()
         factors = []
         for group in mapping:
             group_key = tuple(group.values())
