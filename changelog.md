@@ -84,6 +84,24 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Fixed/Removed
 
+- **Backward-incompatible:** Remove the `num_data` argument of
+  `HessianLinearOperator`, `GGNLinearOperator`, `GGNDiagonalLinearOperator`,
+  `EFLinearOperator`, `KFACLinearOperator`, `EKFACLinearOperator`,
+  `KFOCLinearOperator`, and `curvlinops.examples.gradient_and_loss`.
+  `JacobianLinearOperator` and `TransposedJacobianLinearOperator` keep it,
+  because the number of data points determines their shape
+  ([PR](https://github.com/f-dangel/curvlinops/pull/321))
+
+- **Backward-incompatible:** Remove the `num_per_example_loss_terms` argument of
+  `KFACLinearOperator`, `EKFACLinearOperator`, `HessianLinearOperator` and
+  `EFLinearOperator`
+  ([PR](https://github.com/f-dangel/curvlinops/pull/319))
+
+- **Backward-incompatible:** Require Python 3.12 or newer. The last release for
+  Python 3.10 and 3.11 is 3.0.1. Python 3.10 has reached its end of life, and
+  PyTorch supports it only up to version 2.14
+  ([PR](https://github.com/f-dangel/curvlinops/pull/322))
+
 - **Backward-incompatible:** Migrate `params` from `list[Parameter]` to
   `dict[str, Tensor]` across all operators. Pass
   ``dict(model.named_parameters())`` instead of ``list(model.parameters())``.
@@ -117,27 +135,19 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   The squared Frobenius norm of `A` is the trace of `A.adjoint() @ A`.
   ([PR](https://github.com/f-dangel/curvlinops/pull/316))
 
-- **Backward-incompatible:** Remove the `num_per_example_loss_terms` argument of
-  `KFACLinearOperator` and `EKFACLinearOperator`. The number of per-example loss
-  terms (e.g. the sequence length) is now read from each batch, which no longer
-  requires a pass over the data. It must be the same in all batches, otherwise
-  an error is raised. Before, batches with different numbers could silently
-  yield a wrongly scaled KFAC with `backend="hooks"`. The argument is also
-  removed from `HessianLinearOperator` and `EFLinearOperator`, which accepted
-  but ignored it
-  ([PR](https://github.com/f-dangel/curvlinops/pull/319))
-
-- **Backward-incompatible:** Remove the `num_data` argument of
-  `HessianLinearOperator`, `GGNLinearOperator`, `GGNDiagonalLinearOperator`,
-  `EFLinearOperator`, `KFACLinearOperator`, `EKFACLinearOperator`,
-  `KFOCLinearOperator`, and `curvlinops.examples.gradient_and_loss`. They now
-  count the data points while they compute, and no longer traverse the data
-  once up front to count them. `JacobianLinearOperator` and
-  `TransposedJacobianLinearOperator` keep the argument, because the number of
-  data points determines their shape
-  ([PR](https://github.com/f-dangel/curvlinops/pull/321))
-
 ### Internal
+
+- The tests run about 3.5 times faster on GitHub, and each CI job and the
+  documentation build save more than a minute of installation
+  ([PR](https://github.com/f-dangel/curvlinops/pull/322)):
+  - `make test` uses 4 workers (`pytest-xdist`) and measures coverage with
+    `sys.monitoring`. Re-install the test dependencies (`make install-test`)
+    to get `pytest-xdist`
+  - CI and the documentation build install PyTorch without the GPU libraries,
+    using `uv`
+  - CI runs once per commit of a pull request instead of twice, and a new
+    commit cancels the jobs of the previous one. A branch other than `main` is
+    only tested once it has a pull request
 
 - Skip the `torch.compile` measurements of the benchmark tutorial when building
   the documentation on Read the Docs, to stay below its build time limit
