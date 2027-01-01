@@ -3,16 +3,19 @@
 from collections.abc import Iterable
 from pathlib import Path
 
+from einops import einsum
 from einops.layers.torch import Rearrange
 from pytest import mark, raises
 from torch import Tensor, device, float64, manual_seed, rand
-from torch.linalg import inv
+from torch.linalg import eigh, inv
 from torch.nn import (
     BCEWithLogitsLoss,
+    Conv2d,
     CrossEntropyLoss,
     Linear,
     Module,
     MSELoss,
+    ReLU,
     Sequential,
 )
 
@@ -147,18 +150,13 @@ def test_ekfac_type2_weight_sharing(
         backend: The backend to use for computing Kronecker factors.
     """
     model, loss_func, params, data, batch_size_fn = kfac_weight_sharing_exact_case
-    # The model outputs have to be flattened assuming only the first dimension is the
-    # batch dimension since EKFAC only supports 2d outputs.
-    model.setting = "expand-flatten" if "expand" in setting else setting
+    model.setting = setting
     if isinstance(model, Conv2dModel):
         # For `Conv2dModel` the parameters are only initialized after the setting
         # property is set, so we have to redefine `params` after `model.setting = ...`.
         params = {n: p for n, p in model.named_parameters() if p.requires_grad}
     params = maybe_exclude_or_shuffle_parameters(params, model, exclude, shuffle)
     data = data[setting]
-    # Flatten targets assuming only the first dimension is the batch dimension
-    # since EKFAC only supports 2d targets.
-    data = [(X, y.flatten(start_dim=1)) for X, y in data]
     model, loss_func, params, data, batch_size_fn = change_dtype(
         (model, loss_func, params, data, batch_size_fn), float64
     )
@@ -201,6 +199,47 @@ def test_ekfac_type2_weight_tying(
     _test_weight_tying_type2(
         EKFACLinearOperator, reduction, bias, separate_weight_and_bias
     )
+
+
+@mark.parametrize("reduction", ["mean", "sum"])
+@mark.parametrize("backend", BACKENDS, ids=BACKENDS_IDS)
+def test_ekfac_type2_multi_dim_output(backend: str, reduction: str):
+    """Compare type-2 EKFAC's eigenvalues with the exact GGN along its eigenvectors.
+
+    The model predicts one class per pixel, and each prediction depends on
+    neighboring pixels. EKFAC is not exact here, but each of its eigenvalues must
+    equal the GGN's curvature along the matching eigenvector.
+
+    Args:
+        backend: The backend to use for computing Kronecker factors.
+        reduction: Loss reduction mode.
+    """
+    manual_seed(0)
+    num_classes = 2
+    model = Sequential(
+        Conv2d(3, 4, 3, padding=1), ReLU(), Conv2d(4, num_classes, 3, padding=1)
+    ).to(float64)
+    loss_func = CrossEntropyLoss(reduction=reduction)
+    params = dict(model.named_parameters())
+    data = [
+        (rand(batch_size, 3, 3, 3, dtype=float64), y)
+        for batch_size in [2, 3]
+        for y in [classification_targets((batch_size, 3, 3), num_classes)]
+    ]
+
+    ggn = GGNLinearOperator(model, loss_func, params, data, check_deterministic=False)
+    ekfac = EKFACLinearOperator(
+        model,
+        loss_func,
+        params,
+        data,
+        fisher_type=FisherType.TYPE2,
+        backend=backend,
+        check_deterministic=False,
+    )
+    eigenvalues, eigenvectors = eigh(ekfac @ eye_like(ekfac))
+    ggn_curvature = einsum(eigenvectors, ggn @ eigenvectors, "row i, row i -> i")
+    assert allclose_report(eigenvalues, ggn_curvature)
 
 
 def test_ekfac_mc(
@@ -257,17 +296,12 @@ def test_ekfac_mc_weight_sharing(
             ``KFACType.REDUCE``.
     """
     model, loss_func, params, data, batch_size_fn = kfac_weight_sharing_exact_case
-    # The model outputs have to be flattened assuming only the first dimension is the
-    # batch dimension since EKFAC only supports 2d outputs.
-    model.setting = "expand-flatten" if "expand" in setting else setting
+    model.setting = setting
     if isinstance(model, Conv2dModel):
         # For `Conv2dModel` the parameters are only initialized after the setting
         # property is set, so we have to redefine `params` after `model.setting = ...`.
         params = {n: p for n, p in model.named_parameters() if p.requires_grad}
     data = data[setting]
-    # Flatten targets assuming only the first dimension is the batch dimension
-    # since EKFAC only supports 2d targets.
-    data = [(X, y.flatten(start_dim=1)) for X, y in data]
     model, loss_func, params, data, batch_size_fn = change_dtype(
         (model, loss_func, params, data, batch_size_fn), float64
     )
@@ -406,24 +440,21 @@ def test_ekfac_inplace_activations(dev: device, backend: str):
     _test_inplace_activations(EKFACLinearOperator, dev, backend=backend)
 
 
-@mark.parametrize("fisher_type", HooksEKFACComputer._SUPPORTED_FISHER_TYPE)
 @mark.parametrize(
     "loss", [MSELoss, CrossEntropyLoss, BCEWithLogitsLoss], ids=["mse", "ce", "bce"]
 )
 @mark.parametrize("reduction", ["mean", "sum"])
 @mark.parametrize("dev", DEVICES, ids=DEVICES_IDS)
 @mark.parametrize("backend", BACKENDS, ids=BACKENDS_IDS)
-def test_multi_dim_output(
-    fisher_type: str,
+def test_empirical_rejects_multi_dim_output(
     loss: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
     reduction: str,
     dev: device,
     backend: str,
 ):
-    """Test the EKFAC implementation for >2d outputs (using a 3d and 4d output).
+    """Test that EKFAC with the empirical Fisher raises for >2d outputs.
 
     Args:
-        fisher_type: The type of Fisher matrix to use.
         loss: The loss function to use.
         reduction: The reduction to use for the loss function.
         dev: The device to run the test on.
@@ -464,7 +495,7 @@ def test_multi_dim_output(
             loss_func,
             params,
             data,
-            fisher_type=fisher_type,
+            fisher_type=FisherType.EMPIRICAL,
             backend=backend,
             check_deterministic=False,
         )
@@ -498,7 +529,7 @@ def test_expand_setting_scaling(
     S = 8  # spatial size (small for speed; UnetModel bottleneck is S/2)
     X1 = rand(2, 3, S, S)
     X2 = rand(4, 3, S, S)
-    # only 2d target is supported for MSE/BCE and 1d output for CE loss
+    # the empirical Fisher only supports 2d targets for MSE/BCE and 1d for CE loss
     if issubclass(loss, MSELoss):
         data = [
             (X1, regression_targets((2, S * S * 3))),
