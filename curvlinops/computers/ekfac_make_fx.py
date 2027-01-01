@@ -200,7 +200,7 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
             input_covariances, gradient_covariances
         )
 
-        corrected_eigenvalues = None
+        corrected_eigenvalues: dict[ParamGroupKey, Tensor] = {}
 
         # Seed only for stochastic fisher types. fork_rng_with_seed isolates
         # the seed from the caller's global RNG state.
@@ -211,9 +211,6 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
                 eigcorrs = eigencorrection_fns[batch_size](
                     self._params, X, y, input_covariances, gradient_covariances
                 )
-                if corrected_eigenvalues is None:  # first batch
-                    corrected_eigenvalues = eigcorrs
-                else:
-                    self._accumulate_(corrected_eigenvalues, eigcorrs, weight)
+                self._accumulate_(corrected_eigenvalues, eigcorrs, weight)
 
         return input_covariances, gradient_covariances, corrected_eigenvalues, mapping

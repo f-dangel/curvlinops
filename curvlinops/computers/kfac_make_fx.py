@@ -180,7 +180,8 @@ class MakeFxKFACComputer(_BaseKFACComputer):
         """
         traced_fns, mapping = traced_batch
 
-        input_covariances = gradient_covariances = None
+        input_covariances: dict[ParamGroupKey, Tensor] = {}
+        gradient_covariances: dict[ParamGroupKey, Tensor] = {}
 
         # Seed only for stochastic fisher types. fork_rng_with_seed isolates
         # the seed from the caller's global RNG state.
@@ -198,9 +199,6 @@ class MakeFxKFACComputer(_BaseKFACComputer):
             for X, y, weight in self._loop_over_data(desc="KFAC matrices"):
                 batch_size = self._batch_size_fn(X)
                 input_covs, gradient_covs = traced_fns[batch_size](self._params, X, y)
-                if input_covariances is None:  # first batch
-                    input_covariances, gradient_covariances = input_covs, gradient_covs
-                    continue
                 self._accumulate_(input_covariances, input_covs, weight, average=True)
                 self._accumulate_(
                     gradient_covariances, gradient_covs, weight, average=average_ggT

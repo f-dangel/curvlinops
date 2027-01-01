@@ -367,13 +367,18 @@ class _EmpiricalRiskMixin:
         Args:
             total: The quantity accumulated over the previous batches. A tensor,
                 or a nested structure (PyTree) of tensors, like a list or a
-                dictionary. Tensors must be zero before the first batch.
+                dictionary. Tensors must be zero before the first batch. An empty
+                dictionary is filled with the first batch's quantity.
             batch: The batch's quantity. Has the same structure as ``total``.
             weight: The batch's weight from :meth:`_loop_over_data`.
             average: Whether to average or to sum. ``None`` (default) infers it from
                 the loss function's reduction. Pass it for quantities that do not
                 follow the reduction, like KFAC's input covariance.
         """
+        if isinstance(total, dict) and not total:  # first batch
+            total.update(batch)
+            return
+
         if average is None:
             average = self._loss_func.reduction == "mean"
 
