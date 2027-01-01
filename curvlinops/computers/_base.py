@@ -5,7 +5,7 @@ backends. Subclasses implement ``_compute`` for their specific backend (hooks or
 FX graph tracing).
 """
 
-from collections.abc import Callable, Hashable, Iterable, MutableMapping
+from collections.abc import Callable, Iterable, MutableMapping
 from typing import Any
 
 from torch import Tensor
@@ -26,27 +26,6 @@ from curvlinops.kfac_utils import FisherType, KFACType
 ParamGroup = dict[str, str]
 # Type alias for a parameter group key: tuple of full param names
 ParamGroupKey = tuple[str, ...]
-
-
-def _signature(obj: Any) -> Hashable:
-    """Describe the properties of an object that a trace is specialized to.
-
-    Args:
-        obj: A tensor, a (possibly nested) container of tensors, or any other value.
-
-    Returns:
-        A hashable description. Tensors are described by shape, data type, and
-        device (not by their values), mappings and sequences by their entries'
-        descriptions in order, other hashable values by themselves, and
-        everything else by its type.
-    """
-    if isinstance(obj, Tensor):
-        return (obj.shape, obj.dtype, obj.device)
-    if isinstance(obj, MutableMapping):
-        return tuple((key, _signature(value)) for key, value in obj.items())
-    if isinstance(obj, (list, tuple)):
-        return tuple(_signature(value) for value in obj)
-    return obj if isinstance(obj, Hashable) else type(obj)
 
 
 class _BaseKFACComputer(_EmpiricalRiskMixin):
@@ -155,8 +134,8 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         self._fisher_type = fisher_type
         self._mc_samples = mc_samples
         self._kfac_approx = kfac_approx
-        # Traced functions, kept between calls of ``compute``, see ``_trace_once``
-        self._traces: dict[Hashable, Any] = {}
+        # What the ``make_fx`` backends traced, kept between calls of ``compute``
+        self._traces: dict[str, Any] = {}
 
         super().__init__(
             model_func, loss_func, progressbar=progressbar, batch_size_fn=batch_size_fn
@@ -192,31 +171,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         self._set_params_and_data(params, data, check_deterministic)
         self._seed = seed
         return self._compute()
-
-    def _trace_once(
-        self, kind: str, X: Tensor | MutableMapping, y: Tensor, trace: Callable[[], Any]
-    ) -> Any:
-        """Trace a function for a batch, unless an earlier call already did.
-
-        A trace is specialized to the shapes, data types, and devices of the
-        parameters and of the batch it was created with, but not to their
-        values. It is therefore reused for other parameter values and other
-        batches of the same format.
-
-        Args:
-            kind: Name of the traced function. Distinguishes different functions
-                that are traced for the same batch.
-            X: Input to the DNN that the function is traced with.
-            y: Ground truth that the function is traced with.
-            trace: Function without arguments that carries out the tracing.
-
-        Returns:
-            What ``trace`` returns, either freshly traced or from an earlier call.
-        """
-        key = (kind, _signature(self._params), _signature(X), _signature(y))
-        if key not in self._traces:
-            self._traces[key] = trace()
-        return self._traces[key]
 
     def _compute(
         self,
