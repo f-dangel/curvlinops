@@ -154,14 +154,9 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         self._kfac_approx = kfac_approx
 
         super().__init__(
-            model_func,
-            loss_func,
-            params,
-            data,
-            progressbar=progressbar,
-            check_deterministic=check_deterministic,
-            batch_size_fn=batch_size_fn,
+            model_func, loss_func, progressbar=progressbar, batch_size_fn=batch_size_fn
         )
+        self._set_params_and_data(params, data, check_deterministic)
 
     def compute(
         self,
