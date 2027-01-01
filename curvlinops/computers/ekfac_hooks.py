@@ -14,7 +14,6 @@ from curvlinops.computers.kfac_hooks import (
     _use_params,
 )
 from curvlinops.computers.kfac_math import (
-    compute_loss_correction,
     grad_to_weight_sharing_format,
     input_to_weight_sharing_format,
 )
@@ -328,11 +327,12 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
         self._generator = _seed_generator(self._generator, self.device, self._seed)
 
         # loop over data set, computing the corrected eigenvalues
+        num_terms = None  # number of per-example loss terms
         for X, y in self._loop_over_data(desc="Eigenvalue correction"):
-            self._update_num_per_example_loss_terms(X, y)
+            num_terms = self._get_num_per_example_loss_terms(X, y, num_terms)
             output = self._model_module(X)
             output, y = self._rearrange_for_larger_than_2d_output(output, y)
-            self._compute_loss_and_backward(output, y)
+            self._compute_loss_and_backward(output, y, num_terms)
 
         # clean up
         for handle in hook_handles:
@@ -422,7 +422,6 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
             ValueError: If the module has multiple inputs.
         """
         g = grad_output.data.detach()
-        batch_size = g.shape[0]
 
         # We only need layer inputs to extract information w.r.t. the weights
         a_required = "W" in group
@@ -440,13 +439,6 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
                 a, KFACType.EXPAND, hparams, bias_pad=1 if has_joint_wb else None
             )
 
-        correction = compute_loss_correction(
-            batch_size,
-            self._num_per_example_loss_terms,
-            self._loss_func.reduction,
-            self._N_data,
-        )
-
         group_key = tuple(group.values())
         aaT_eigenvectors = input_covariances_eigenvectors.get(group_key)
         ggT_eigenvectors = gradient_covariances_eigenvectors[group_key]
@@ -454,6 +446,4 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
         eigencorrection = compute_eigenvalue_correction_linear_weight_sharing(
             g, ggT_eigenvectors, a, aaT_eigenvectors
         )
-        self._set_or_add_(
-            corrected_eigenvalues, group_key, eigencorrection.mul_(correction)
-        )
+        self._set_or_add_(corrected_eigenvalues, group_key, eigencorrection)

@@ -137,6 +137,11 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Internal
 
+- The KFAC and EKFAC computers no longer store the number of per-example loss
+  terms between batches. The hooks backends scale the backpropagated vectors
+  instead of correcting the loss scaling inside the hooks
+  ([PR](https://github.com/f-dangel/curvlinops/pull/325))
+
 - Remove the Jacobi-preconditioned variant of the CG inverse test. It made CG
   converge more slowly and less accurately than without a preconditioner
   ([PR](https://github.com/f-dangel/curvlinops/pull/324))
