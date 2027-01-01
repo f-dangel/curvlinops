@@ -23,7 +23,7 @@ from math import sqrt
 from typing import Any
 
 from einops import einsum
-from torch import Tensor, autograd
+from torch import Generator, Tensor, autograd, eye
 from torch.nn import Conv2d, Module
 from torch.utils.hooks import RemovableHandle
 
@@ -32,6 +32,7 @@ from curvlinops.computers.kfac_math import (
     grad_to_weight_sharing_format,
     input_to_weight_sharing_format,
 )
+from curvlinops.ggn_utils import make_batch_grad_output_fn
 from curvlinops.kfac_utils import FisherType
 from curvlinops.utils import _seed_generator
 
@@ -142,6 +143,12 @@ class HooksKFACComputer(_BaseKFACComputer):
             )
         self._model_module = model_func
         super().__init__(model_func, *args, **kwargs)
+        # Random generator that draws the labels of the MC Fisher
+        self._generator: None | Generator = None
+        # Function (prediction_batch, label_batch) -> grad_outputs for backpropagation
+        self._grad_outputs_computer = make_batch_grad_output_fn(
+            self._loss_func, self._fisher_type, self._mc_samples
+        )
 
     def compute(
         self,
@@ -382,6 +389,40 @@ class HooksKFACComputer(_BaseKFACComputer):
         scale = self._input_covariance_weight / x.shape[1]
         covariance = einsum(x, x, "batch shared i, batch shared j -> i j").mul_(scale)
         self._set_or_add_(input_covariances, tuple(group.values()), covariance)
+
+    def _set_gradient_covariances_to_identity(
+        self,
+        gradient_covariances: dict[ParamGroupKey, Tensor],
+        mapping: list[ParamGroup],
+    ) -> None:
+        """Set gradient covariances to identity for forward-only KFAC.
+
+        For the FOOF/ISAAC method, the gradient covariance is the identity.
+        We set it explicitly for simplicity, though this could be more efficient.
+
+        Args:
+            gradient_covariances: Dictionary to populate with identity matrices.
+            mapping: List of parameter groups.
+        """
+        for group in mapping:
+            param = self._params[next(iter(group.values()))]
+            gradient_covariances[tuple(group.values())] = eye(
+                param.shape[0], dtype=param.dtype, device=self.device
+            )
+
+    @staticmethod
+    def _set_or_add_(dictionary: dict[Any, Tensor], key: Any, value: Tensor) -> None:
+        """Set or add a value to a dictionary entry (in-place).
+
+        Args:
+            dictionary: The dictionary to update.
+            key: The key to update.
+            value: The value to add.
+        """
+        if key in dictionary:
+            dictionary[key].add_(value)
+        else:
+            dictionary[key] = value
 
     @classmethod
     def compute_parameter_groups(

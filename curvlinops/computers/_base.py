@@ -1,14 +1,14 @@
 """Base class for KFAC/EKFAC computers.
 
-Provides ``_BaseKFACComputer`` with shared validation, setup logic, and utility
-methods. Subclasses implement ``compute`` for their specific backend (hooks or
+Provides ``_BaseKFACComputer`` with the validation and setup shared by all
+backends. Subclasses implement ``compute`` for their specific backend (hooks or
 FX graph tracing).
 """
 
 from collections.abc import Callable, Iterable, MutableMapping
 from typing import Any
 
-from torch import Generator, Tensor, eye
+from torch import Tensor
 from torch.linalg import eigh
 from torch.nn import (
     BCEWithLogitsLoss,
@@ -20,7 +20,6 @@ from torch.nn import (
 )
 
 from curvlinops._empirical_risk import _EmpiricalRiskMixin
-from curvlinops.ggn_utils import make_batch_grad_output_fn
 from curvlinops.kfac_utils import FisherType, KFACType
 
 # Type alias for a parameter group: maps roles ("W", "b") to full param names
@@ -157,16 +156,10 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             )
 
         self._seed = seed
-        self._generator: None | Generator = None
         self._separate_weight_and_bias = separate_weight_and_bias
         self._fisher_type = fisher_type
         self._mc_samples = mc_samples
         self._kfac_approx = kfac_approx
-
-        # Function (prediction_batch, label_batch) -> grad_outputs for backpropagation
-        self._grad_outputs_computer = make_batch_grad_output_fn(
-            loss_func, fisher_type, mc_samples
-        )
 
         super().__init__(
             model_func,
@@ -195,40 +188,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             NotImplementedError: Always, unless overridden by a subclass.
         """
         raise NotImplementedError
-
-    def _set_gradient_covariances_to_identity(
-        self,
-        gradient_covariances: dict[ParamGroupKey, Tensor],
-        mapping: list[ParamGroup],
-    ) -> None:
-        """Set gradient covariances to identity for forward-only KFAC.
-
-        For the FOOF/ISAAC method, the gradient covariance is the identity.
-        We set it explicitly for simplicity, though this could be more efficient.
-
-        Args:
-            gradient_covariances: Dictionary to populate with identity matrices.
-            mapping: List of parameter groups.
-        """
-        for group in mapping:
-            param = self._params[next(iter(group.values()))]
-            gradient_covariances[tuple(group.values())] = eye(
-                param.shape[0], dtype=param.dtype, device=self.device
-            )
-
-    @staticmethod
-    def _set_or_add_(dictionary: dict[Any, Tensor], key: Any, value: Tensor) -> None:
-        """Set or add a value to a dictionary entry (in-place).
-
-        Args:
-            dictionary: The dictionary to update.
-            key: The key to update.
-            value: The value to add.
-        """
-        if key in dictionary:
-            dictionary[key].add_(value)
-        else:
-            dictionary[key] = value
 
 
 class _EKFACMixin:
