@@ -69,8 +69,10 @@ def test_CGInverseLinearOperator_damped_GGN(
         GGN + damping, **cg_kwargs, preconditioner=preconditioner
     )
     compare_consecutive_matmats(inv_GGN)
-    # Need to use larger tolerances on GPU, despite float64
-    atol, rtol = (5e-8, 5e-5) if "cpu" in str(dev) else (5e-7, 5e-4)
+    # Need to use larger tolerances on GPU, despite float64, and with the
+    # preconditioner, whose solution is less accurate
+    tight = "cpu" in str(dev) and not precondition
+    atol, rtol = (5e-8, 5e-5) if tight else (5e-7, 5e-4)
     compare_matmat(inv_GGN, inv_GGN_naive, atol=atol, rtol=rtol)
 
 
