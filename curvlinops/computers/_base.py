@@ -134,6 +134,8 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         self._fisher_type = fisher_type
         self._mc_samples = mc_samples
         self._kfac_approx = kfac_approx
+        # What the ``make_fx`` backends traced, kept between calls of ``compute``
+        self._traces: dict[str, Any] = {}
 
         super().__init__(
             model_func, loss_func, progressbar=progressbar, batch_size_fn=batch_size_fn

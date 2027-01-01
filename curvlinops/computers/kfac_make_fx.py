@@ -121,8 +121,8 @@ class MakeFxKFACComputer(_BaseKFACComputer):
         Returns:
             Tuple of ``(traced_fns, mapping)`` keyed by batch size.
         """
-        traced_fns: dict[int, Callable] = {}
-        mapping: list[ParamGroup] | None = None
+        # Start from the batch sizes that earlier calls of ``compute`` traced
+        traced_fns, mapping = self._traces.get("kfac_batch", ({}, None))
         for X, y, _ in self._loop_over_data(desc="FX tracing"):
             bs = self._batch_size_fn(X)
             if bs in traced_fns:
@@ -138,6 +138,7 @@ class MakeFxKFACComputer(_BaseKFACComputer):
                 kfac_approx=self._kfac_approx,
                 separate_weight_and_bias=self._separate_weight_and_bias,
             )
+        self._traces["kfac_batch"] = (traced_fns, mapping)
         return traced_fns, mapping
 
     def _compute(
