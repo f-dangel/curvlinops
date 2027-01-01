@@ -176,8 +176,9 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
     """KFOC computer: top-1 SVD on the rearranged per-layer GGN block.
 
     Collects per-sample activations and output gradients via :class:`LayerIO`,
-    forms per-sample ``vec(W)`` gradients, and extracts the Frobenius-optimal rank-1 Kronecker factors from the top
-    singular pair of the rearranged operator.
+    forms per-sample ``vec(W)`` gradients, and extracts the Frobenius-optimal
+    rank-1 Kronecker factors from the top singular pair of the rearranged
+    operator.
 
     Requires ``FisherType`` in ``{TYPE2, MC}``, ``KFACType.EXPAND``, and
     exactly one batch in ``data``. All three preconditions fail at
