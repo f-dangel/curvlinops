@@ -153,7 +153,9 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
                 expectation is approximated by sampling ``mc_samples`` labels from the
                 model's predictive distribution. If ``FisherType.EMPIRICAL``, the
                 empirical gradients are used which corresponds to the uncentered
-                gradient covariance, or the empirical Fisher.
+                gradient covariance, or the empirical Fisher. It uses one gradient per
+                data point, also when a data point has several loss terms, like a
+                sequence.
                 If ``FisherType.FORWARD_ONLY``, the gradient covariances will be
                 identity matrices, see the FOOF method in
                 `Benzing, 2022 <https://arxiv.org/abs/2201.12250>`_ or ISAAC in

@@ -110,7 +110,9 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
                 expectation is approximated by sampling ``mc_samples`` labels from the
                 model's predictive distribution. If ``FisherType.EMPIRICAL``, the
                 empirical gradients are used which corresponds to the uncentered
-                gradient covariance, or the empirical Fisher.
+                gradient covariance, or the empirical Fisher. It uses one gradient per
+                data point, also when a data point has several loss terms, like a
+                sequence.
                 If ``FisherType.FORWARD_ONLY``, the gradient covariances will be
                 identity matrices, see the FOOF method in
                 `Benzing, 2022 <https://arxiv.org/abs/2201.12250>`_ or ISAAC in
@@ -336,29 +338,6 @@ class _EKFACMixin:
             NotImplementedError: Always, unless overridden by a subclass.
         """
         raise NotImplementedError
-
-    def _output_check_fn(self, output: Tensor, y: Tensor) -> None:
-        r"""Reject >2d output for EKFAC with the empirical Fisher.
-
-        The empirical Fisher backpropagates one vector that holds all loss terms.
-        With several loss terms per data point, the corrected eigenvalues would
-        use gradients per data point, but the Kronecker factors gradients per
-        loss term. The other Fisher types use gradients per data point in both.
-
-        Args:
-            output: The model's prediction.
-            y: The labels.
-
-        Raises:
-            ValueError: If the Fisher is empirical, and the output is not 2d or
-                y is not 1d/2d.
-        """
-        is_2d = output.ndim == 2 and y.ndim in {1, 2}
-        if self._fisher_type == FisherType.EMPIRICAL and not is_2d:
-            raise ValueError(
-                "Only 2d output and 1d/2d target are supported for EKFAC with "
-                f"FisherType.EMPIRICAL. Got {output.ndim=} and {y.ndim=}."
-            )
 
     @staticmethod
     def _eigenvectors_(
