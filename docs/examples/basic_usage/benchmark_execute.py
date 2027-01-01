@@ -577,7 +577,6 @@ def setup_computer(
     Returns:
         The computer instance.
     """
-    kwargs = dict(check_deterministic=False, separate_weight_and_bias=False)
     computer_cls = {
         "EKFAC (hooks)": HooksEKFACComputer,
         "EKFAC inverse (hooks)": HooksEKFACComputer,
@@ -588,7 +587,11 @@ def setup_computer(
         "KFAC (fx)": MakeFxKFACComputer,
         "KFAC inverse (fx)": MakeFxKFACComputer,
     }[linop_str]
-    return computer_cls(model, loss_function, params, data, **kwargs)
+    computer = computer_cls(model, loss_function, separate_weight_and_bias=False)
+    # The phases call the steps of ``compute`` one by one, so set what it sets
+    computer._set_params_and_data(params, data, check_deterministic=False)
+    computer._seed = 2_147_483_647
+    return computer
 
 
 def make_precompute_phases(  # noqa: C901

@@ -150,7 +150,7 @@ class HooksKFACComputer(_BaseKFACComputer):
             self._loss_func, self._fisher_type, self._mc_samples
         )
 
-    def compute(
+    def _compute(
         self,
     ) -> tuple[
         dict[ParamGroupKey, Tensor], dict[ParamGroupKey, Tensor], list[ParamGroup]

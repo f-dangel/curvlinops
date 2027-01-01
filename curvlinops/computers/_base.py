@@ -1,7 +1,7 @@
 """Base class for KFAC/EKFAC computers.
 
 Provides ``_BaseKFACComputer`` with the validation and setup shared by all
-backends. Subclasses implement ``compute`` for their specific backend (hooks or
+backends. Subclasses implement ``_compute`` for their specific backend (hooks or
 FX graph tracing).
 """
 
@@ -31,7 +31,7 @@ ParamGroupKey = tuple[str, ...]
 class _BaseKFACComputer(_EmpiricalRiskMixin):
     r"""Base class for KFAC computers with shared validation and setup logic.
 
-    Subclasses must implement :meth:`compute`.
+    Subclasses must implement :meth:`_compute`.
 
     Attributes:
         _SUPPORTED_LOSSES: Tuple of supported loss functions.
@@ -50,11 +50,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         model_func: Module
         | Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
         loss_func: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
-        params: dict[str, Tensor],
-        data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
-        check_deterministic: bool | None = None,
-        seed: int = 2_147_483_647,
         fisher_type: str = FisherType.MC,
         mc_samples: int = 1,
         kfac_approx: str = KFACType.EXPAND,
@@ -72,21 +68,8 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
                 relationship ``(params, X) -> prediction``. Either an ``nn.Module``
                 (architecture) or a callable ``(params_dict, X) -> prediction``.
             loss_func: The loss function.
-            params: The parameter values at which the Fisher/GGN is approximated.
-                A dictionary mapping parameter names to tensors.
-            data: A data loader containing the data of the Fisher/GGN. All batches
-                must have the same number of target entries per data point, for
-                instance the same sequence length.
             progressbar: Whether to show a progress bar when computing the Kronecker
                 factors. Defaults to ``False``.
-            check_deterministic: Whether to check that the data and model are
-                deterministic, which makes additional passes over the data. If
-                ``None`` (default), the check runs and a warning points out its
-                cost. Pass ``True`` to run it without the warning, or ``False``
-                to skip it once you have verified that your model and data are
-                deterministic.
-            seed: The seed for the random number generator used to draw labels
-                from the model's predictive distribution. Defaults to ``2147483647``.
             fisher_type: The type of Fisher/GGN to approximate.
                 If ``FisherType.TYPE2``, the exact Hessian of the loss w.r.t. the model
                 outputs is used. This requires as many backward passes as the model
@@ -147,7 +130,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
                 f"Supported: {self._SUPPORTED_KFAC_APPROX}."
             )
 
-        self._seed = seed
         self._separate_weight_and_bias = separate_weight_and_bias
         self._fisher_type = fisher_type
         self._mc_samples = mc_samples
@@ -156,9 +138,39 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         super().__init__(
             model_func, loss_func, progressbar=progressbar, batch_size_fn=batch_size_fn
         )
-        self._set_params_and_data(params, data, check_deterministic)
 
     def compute(
+        self,
+        params: dict[str, Tensor],
+        data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
+        check_deterministic: bool | None = None,
+        seed: int = 2_147_483_647,
+    ) -> tuple:
+        """Compute the Kronecker factors at the given parameter values and data.
+
+        Args:
+            params: The parameter values at which the Fisher/GGN is approximated.
+                A dictionary mapping parameter names to tensors.
+            data: A data loader containing the data of the Fisher/GGN. All batches
+                must have the same number of target entries per data point, for
+                instance the same sequence length.
+            check_deterministic: Whether to check that the data and model are
+                deterministic, which makes additional passes over the data. If
+                ``None`` (default), the check runs and a warning points out its
+                cost. Pass ``True`` to run it without the warning, or ``False``
+                to skip it once you have verified that your model and data are
+                deterministic.
+            seed: The seed for the random number generator used to draw labels
+                from the model's predictive distribution. Defaults to ``2147483647``.
+
+        Returns:
+            The backend's result, see its ``_compute``.
+        """
+        self._set_params_and_data(params, data, check_deterministic)
+        self._seed = seed
+        return self._compute()
+
+    def _compute(
         self,
     ) -> tuple[
         dict[ParamGroupKey, Tensor], dict[ParamGroupKey, Tensor], list[ParamGroup]
@@ -180,7 +192,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
 class _EKFACMixin:
     """Mixin for EKFAC computers with shared eigenvalue correction logic.
 
-    Subclasses must implement :meth:`compute` and inherit from a KFAC computer
+    Subclasses must implement :meth:`_compute` and inherit from a KFAC computer
     (``HooksKFACComputer`` or ``MakeFxKFACComputer``).
     """
 
@@ -190,7 +202,7 @@ class _EKFACMixin:
         FisherType.EMPIRICAL,
     )
 
-    def compute(
+    def _compute(
         self,
     ) -> tuple[
         dict[ParamGroupKey, Tensor],
