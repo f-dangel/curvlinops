@@ -29,8 +29,6 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
 ]
 dynamic = ["version"]
@@ -49,7 +47,7 @@ dependencies = [
     "opt-einsum>=3.4.0",
 ]
 # Require a specific Python version, e.g. Python 2.7 or >= 3.4
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 
 ###############################################################################
 #                           Development dependencies                          #
@@ -64,6 +62,7 @@ test = [
     "pytest",
     "pytest-cov",
     "pytest-order",
+    "pytest-xdist",
 ]
 
 # Dependencies needed for linting.
@@ -89,6 +88,10 @@ docs = [
 #                       Development tool configurations                       #
 ###############################################################################
 [tool.setuptools_scm]
+
+[tool.coverage.run]
+# Measure coverage with `sys.monitoring`, which is faster than the default tracer
+core = "sysmon"
 
 [tool.ruff]
 line-length = 88

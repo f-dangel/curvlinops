@@ -9,11 +9,10 @@ sphinx:
 build:
   os: ubuntu-22.04
   tools:
-    python: "3.10"
-
-python:
-  install:
-  - method: pip
-    path: .
-    extra_requirements:
-      - docs
+    python: "3.12"
+  jobs:
+    # Install with uv to get PyTorch without the GPU libraries, because the
+    # build machine has no GPU
+    install:
+      - pip install uv
+      - VIRTUAL_ENV=$READTHEDOCS_VIRTUALENV_PATH uv pip install --torch-backend cpu ".[docs]"
