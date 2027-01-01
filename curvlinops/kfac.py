@@ -114,16 +114,6 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
                   multiple times) will silently produce incorrect results.
                   Use ``backend="make_fx"`` for weight-tied architectures.
 
-        Note:
-            The number of per-example loss terms, e.g. the number of tokens in a
-            sequence, is read from each batch. The model outputs of a batch have
-            ``batch_size * num_per_example_loss_terms * C`` entries, where ``C`` is
-            the dimension of the random variable we define the likelihood over --
-            for the ``CrossEntropyLoss`` it is the number of classes, for the
-            ``MSELoss`` and ``BCEWithLogitsLoss`` it is the size of the last
-            dimension of the model outputs/targets (our convention here). The
-            number of per-example loss terms must be the same in all batches.
-
         Args:
             model_func: The neural network's forward pass, defining the functional
                 relationship ``(params, X) -> prediction``. Either an ``nn.Module``
@@ -132,7 +122,9 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
             loss_func: The loss function.
             params: The parameter values at which the Fisher/GGN is approximated.
                 A dictionary mapping parameter names to tensors.
-            data: A data loader containing the data of the Fisher/GGN.
+            data: A data loader containing the data of the Fisher/GGN. All batches
+                must have the same number of target entries per data point, for
+                instance the same sequence length.
             progressbar: Whether to show a progress bar when computing the Kronecker
                 factors. Defaults to ``False``.
             check_deterministic: Whether to check that the data and model are
