@@ -206,15 +206,11 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
         # the seed from the caller's global RNG state.
         seed = self._seed if self._fisher_type == FisherType.MC else None
         with fork_rng_with_seed(seed), no_grad():
-            for X, y, _ in self._loop_over_data(desc="Eigenvalue correction"):
+            for X, y, weight in self._loop_over_data(desc="Eigenvalue correction"):
                 batch_size = self._batch_size_fn(X)
                 eigcorrs = eigencorrection_fns[batch_size](
                     self._params, X, y, input_covariances, gradient_covariances
                 )
-
-                is_averaged = self._loss_func.reduction == "mean"
-                weight = batch_size / self._N_data if is_averaged else 1.0
-                for key, eigcorr in eigcorrs.items():
-                    self._set_or_add_(corrected_eigenvalues, key, eigcorr.mul_(weight))
+                self._accumulate_(corrected_eigenvalues, eigcorrs, weight)
 
         return input_covariances, gradient_covariances, corrected_eigenvalues, mapping

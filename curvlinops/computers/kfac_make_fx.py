@@ -188,23 +188,20 @@ class MakeFxKFACComputer(_BaseKFACComputer):
         # no_grad: the traced graph already contains explicit backward ops from
         # make_fx; disabling the outer autograd avoids retaining intermediates.
         seed = self._seed if self._fisher_type == FisherType.MC else None
+        # The traced batch function returns per-batch averages. The input covariance
+        # is always an average over the data, the gradient covariance only for a
+        # loss with mean reduction and for the forward-only Fisher.
+        average_ggT = (
+            self._loss_func.reduction == "mean"
+            or self._fisher_type == FisherType.FORWARD_ONLY
+        )
         with fork_rng_with_seed(seed), no_grad():
-            for X, y, _ in self._loop_over_data(desc="KFAC matrices"):
+            for X, y, weight in self._loop_over_data(desc="KFAC matrices"):
                 batch_size = self._batch_size_fn(X)
                 input_covs, gradient_covs = traced_fns[batch_size](self._params, X, y)
-
-                # The traced batch function returns per-batch averages.
-                # Accumulate with batch_size / N_data weighting.
-                weight = batch_size / self._N_data
-                for key, aaT in input_covs.items():
-                    self._set_or_add_(input_covariances, key, aaT.mul_(weight))
-
-                is_averaged = (
-                    self._loss_func.reduction == "mean"
-                    or self._fisher_type == FisherType.FORWARD_ONLY
+                self._accumulate_(input_covariances, input_covs, weight, average=True)
+                self._accumulate_(
+                    gradient_covariances, gradient_covs, weight, average=average_ggT
                 )
-                grad_weight = weight if is_averaged else 1.0
-                for key, ggT in gradient_covs.items():
-                    self._set_or_add_(gradient_covariances, key, ggT.mul_(grad_weight))
 
         return input_covariances, gradient_covariances, mapping
