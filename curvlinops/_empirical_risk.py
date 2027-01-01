@@ -84,11 +84,49 @@ class _EmpiricalRiskMixin:
                 model and data are deterministic.
 
         Raises:
+            ValueError: If ``model_func`` is neither an ``nn.Module`` nor a callable.
+        """
+        if isinstance(model_func, Module):
+            self._model_func = make_functional_call(model_func)
+        elif callable(model_func):
+            self._model_func = model_func
+        else:
+            raise ValueError(
+                "model_func must be an nn.Module or a callable, "
+                f"got {type(model_func).__name__}."
+            )
+        self._loss_func = loss_func
+        self._progressbar = progressbar
+        self._has_default_batch_size_fn = batch_size_fn is None
+        self._batch_size_fn = (
+            (lambda X: X.shape[0]) if batch_size_fn is None else batch_size_fn
+        )
+        self._set_params_and_data(params, data, check_deterministic)
+
+    def _set_params_and_data(
+        self,
+        params: dict[str, Tensor],
+        data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
+        check_deterministic: bool | None = None,
+    ):
+        """Set the parameter values and the data, and run the determinism check.
+
+        The constructor fixes model, loss function and options. The parameter
+        values and the data are what changes when a quantity is evaluated again.
+
+        Args:
+            params: The parameter values at which the matrix is evaluated.
+            data: Source from which mini-batches can be drawn.
+            check_deterministic: Whether to probe that model and data are
+                deterministic, see the constructor.
+
+        Raises:
             TypeError: If ``params`` is not a ``dict``.
             ValueError: If ``X`` is a ``MutableMapping`` and ``batch_size_fn`` is not
                 specified.
         """
-        if isinstance(next(iter(data))[0], MutableMapping) and batch_size_fn is None:
+        is_mapping = isinstance(next(iter(data))[0], MutableMapping)
+        if is_mapping and self._has_default_batch_size_fn:
             raise ValueError(
                 "When using dict-like custom data, `batch_size_fn` is required."
             )
@@ -99,22 +137,8 @@ class _EmpiricalRiskMixin:
                 "Use dict(model.named_parameters()) instead of list(model.parameters())."
             )
 
-        if isinstance(model_func, Module):
-            self._model_func = make_functional_call(model_func)
-        elif callable(model_func):
-            self._model_func = model_func
-        else:
-            raise ValueError(
-                "model_func must be an nn.Module or a callable, "
-                f"got {type(model_func).__name__}."
-            )
         self._params = params
-        self._loss_func = loss_func
         self._data = data
-        self._progressbar = progressbar
-        self._batch_size_fn = (
-            (lambda X: X.shape[0]) if batch_size_fn is None else batch_size_fn
-        )
 
         if self._resolve_check_deterministic(check_deterministic):
             self._check_deterministic()
