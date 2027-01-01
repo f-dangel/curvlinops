@@ -251,8 +251,6 @@ class HooksKFACComputer(_BaseKFACComputer):
             weight: The batch's weight from :meth:`_loop_over_data`.
         """
         output = self._model_module(X)
-        if self._output_check_fn is not None:
-            self._output_check_fn(output, y)
 
         # Compute the gradients w.r.t. the network's output that will be
         # backpropagated to compute the KFAC approximation.

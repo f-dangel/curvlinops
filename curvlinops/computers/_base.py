@@ -47,8 +47,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
     _SUPPORTED_MODULES = (Linear, Conv2d)
     _SUPPORTED_FISHER_TYPE: FisherType = FisherType
     _SUPPORTED_KFAC_APPROX: KFACType = KFACType
-    # Optional ``(output, y) -> object`` that raises for unsupported model outputs
-    _output_check_fn: Callable[[Tensor, Tensor], object] | None = None
 
     def __init__(
         self,
@@ -258,20 +256,11 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             dictionary: The dictionary to update.
             key: The key to update.
             value: The value to add.
-
-        Raises:
-            ValueError: If the types of the value and the dictionary entry are
-                incompatible.
         """
-        if key not in dictionary:
-            dictionary[key] = value
-        elif isinstance(dictionary[key], Tensor) and isinstance(value, Tensor):
+        if key in dictionary:
             dictionary[key].add_(value)
         else:
-            raise ValueError(
-                "Incompatible types for addition: dictionary value of type "
-                f"{type(dictionary[key])} and value to be added of type {type(value)}."
-            )
+            dictionary[key] = value
 
 
 class _EKFACMixin:

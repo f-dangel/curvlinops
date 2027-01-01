@@ -54,11 +54,6 @@ class LayerIO:
             :attr:`KFACType.EXPAND`.
         separate_weight_and_bias: Whether to treat weights and biases as
             separate parameter groups. Defaults to ``True``.
-        output_check_fn: Optional callback ``(output, y) -> object`` invoked
-            inside :meth:`populate` (and therefore inside the ``make_fx``
-            trace) right after the model output is computed. Raise inside
-            the callback to reject unsupported output/target shapes. The
-            return value is ignored.
     """
 
     def __init__(
@@ -71,16 +66,10 @@ class LayerIO:
         mc_samples: int = 1,
         kfac_approx: str = KFACType.EXPAND,
         separate_weight_and_bias: bool = True,
-        output_check_fn: Callable[[Tensor, Tensor], object] | None = None,
     ):
         """Bootstrap shape-independent metadata and trace the ``io_fn``."""
-        self._model_func = model_func
-        self._loss_func = loss_func
         self.fisher_type = fisher_type
-        self._mc_samples = mc_samples
         self.kfac_approx = kfac_approx
-        self._separate_weight_and_bias = separate_weight_and_bias
-        self._output_check_fn = output_check_fn
 
         self._grad_outputs_computer = _BaseKFACComputer._set_up_grad_outputs_computer(
             loss_func, fisher_type, mc_samples
@@ -125,9 +114,6 @@ class LayerIO:
             ``layer_output_grads`` is empty for :attr:`FisherType.FORWARD_ONLY`.
         """
         output, layer_inputs, layer_outputs = self._io_fn(params, X)
-
-        if self._output_check_fn is not None:
-            self._output_check_fn(output, y)
 
         if self.fisher_type == FisherType.FORWARD_ONLY:
             return layer_inputs, {}
