@@ -167,7 +167,7 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
             )
         return traced_fns, mapping
 
-    def compute(
+    def _compute(
         self,
     ) -> tuple[
         dict[ParamGroupKey, Tensor],

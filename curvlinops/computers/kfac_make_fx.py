@@ -140,7 +140,7 @@ class MakeFxKFACComputer(_BaseKFACComputer):
             )
         return traced_fns, mapping
 
-    def compute(
+    def _compute(
         self,
     ) -> tuple[
         dict[ParamGroupKey, Tensor], dict[ParamGroupKey, Tensor], list[ParamGroup]

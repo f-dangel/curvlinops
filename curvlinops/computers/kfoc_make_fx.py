@@ -181,19 +181,14 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
     operator.
 
     Requires ``FisherType`` in ``{TYPE2, MC}``, ``KFACType.EXPAND``, and
-    exactly one batch in ``data``. All three preconditions fail at
-    construction.
+    exactly one batch in ``data``. The first two preconditions fail at
+    construction, the third in ``compute``.
     """
 
     _SUPPORTED_FISHER_TYPE: tuple[FisherType, ...] = (FisherType.TYPE2, FisherType.MC)
     _SUPPORTED_KFAC_APPROX: tuple[KFACType, ...] = (KFACType.EXPAND,)
 
-    def __init__(self, *args, **kwargs):
-        """Validate single-batch data."""
-        super().__init__(*args, **kwargs)
-        _assert_single_element(self._data)
-
-    def compute(
+    def _compute(
         self,
     ) -> tuple[
         dict[ParamGroupKey, Tensor], dict[ParamGroupKey, Tensor], list[ParamGroup]
@@ -209,6 +204,7 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
         Returns:
             Tuple of ``(input_covariances, gradient_covariances, mapping)``.
         """
+        _assert_single_element(self._data)
         # Use ``_loop_over_data`` so ``X`` / ``y`` land on ``self.device``
         # — a plain ``next(iter(self._data))`` keeps them on the loader's
         # device, which fails when the model lives on CUDA but the loader

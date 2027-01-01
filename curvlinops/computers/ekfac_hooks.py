@@ -258,7 +258,7 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
 
     """
 
-    def compute(
+    def _compute(
         self,
     ) -> tuple[
         dict[ParamGroupKey, Tensor],

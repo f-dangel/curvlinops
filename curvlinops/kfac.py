@@ -194,19 +194,18 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
         computer = computer_cls(
             model_func,
             loss_func,
-            params,
-            data,
             progressbar=progressbar,
-            check_deterministic=check_deterministic,
-            seed=seed,
             fisher_type=fisher_type,
             mc_samples=mc_samples,
             kfac_approx=kfac_approx,
             separate_weight_and_bias=separate_weight_and_bias,
             batch_size_fn=batch_size_fn,
         )
+        factors = computer.compute(
+            params, data, check_deterministic=check_deterministic, seed=seed
+        )
         # KFAC = P @ K @ PT
-        K, mapping = self._assemble_canonical_op(*computer.compute())
+        K, mapping = self._assemble_canonical_op(*factors)
         P, PT = self._build_converters(computer, mapping)
         super().__init__(P, K, PT)
 
