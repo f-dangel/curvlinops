@@ -14,8 +14,6 @@ class _DummyMixin(_EmpiricalRiskMixin):
     """Minimal subclass for testing _EmpiricalRiskMixin validation."""
 
 
-# The mixin itself, a curvature linear operator, and an operator that delegates
-# to a computer
 @mark.parametrize(
     "cls",
     [_DummyMixin, GGNLinearOperator, KFACLinearOperator],
