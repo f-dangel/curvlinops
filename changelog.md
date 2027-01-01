@@ -84,6 +84,11 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Fixed/Removed
 
+- **Backward-incompatible:** Require Python 3.12 or newer. The last release for
+  Python 3.10 and 3.11 is 3.0.1. Python 3.10 has reached its end of life, and
+  PyTorch supports it only up to version 2.14
+  ([PR](https://github.com/f-dangel/curvlinops/pull/322))
+
 - **Backward-incompatible:** Migrate `params` from `list[Parameter]` to
   `dict[str, Tensor]` across all operators. Pass
   ``dict(model.named_parameters())`` instead of ``list(model.parameters())``.
@@ -116,11 +121,6 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   ([example](https://curvlinops.readthedocs.io/en/latest/basic_usage/example_trace_diagonal_estimation.html)).
   The squared Frobenius norm of `A` is the trace of `A.adjoint() @ A`.
   ([PR](https://github.com/f-dangel/curvlinops/pull/316))
-
-- **Backward-incompatible:** Require Python 3.12 or newer. The last release for
-  Python 3.10 and 3.11 is 3.0.1. Python 3.10 has reached its end of life, and
-  PyTorch supports it only up to version 2.14
-  ([PR](https://github.com/f-dangel/curvlinops/pull/322))
 
 ### Internal
 
