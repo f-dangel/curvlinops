@@ -41,6 +41,14 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   compiles the computation of a linear operator
   ([PR](https://github.com/f-dangel/curvlinops/pull/320))
 
+- Linear operators warn if `check_deterministic` is not passed, because the
+  determinism check makes additional passes over the data. The check still
+  runs by default. Pass `check_deterministic=True` to keep it without the
+  warning, or `False` to skip it once you know that model and data are
+  deterministic
+  ([issue](https://github.com/f-dangel/curvlinops/issues/153),
+  [PR](https://github.com/f-dangel/curvlinops/pull/318))
+
 - Add `KFOCLinearOperator` — Frobenius-optimal rank-one Kronecker
   approximation of each per-layer GGN block, obtained via the top singular
   pair of the block's Van Loan rearrangement (bias-only blocks store the
@@ -100,6 +108,11 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Fixed/Removed
 
+- **Backward-incompatible:** Remove the `num_per_example_loss_terms` argument of
+  `KFACLinearOperator`, `EKFACLinearOperator`, `HessianLinearOperator` and
+  `EFLinearOperator`
+  ([PR](https://github.com/f-dangel/curvlinops/pull/319))
+
 - **Backward-incompatible:** Require Python 3.12 or newer. The last release for
   Python 3.10 and 3.11 is 3.0.1. Python 3.10 has reached its end of life, and
   PyTorch supports it only up to version 2.14
@@ -139,6 +152,11 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   ([PR](https://github.com/f-dangel/curvlinops/pull/316))
 
 ### Internal
+
+- `ruff format` puts a call, signature or import on one line whenever it fits,
+  even if it ends with a comma, and `ruff format --check` fails otherwise. So a
+  call that loses an argument no longer stays spread over several lines
+  ([PR](https://github.com/f-dangel/curvlinops/pull/323))
 
 - The tests run about 3.5 times faster on GitHub, and each CI job and the
   documentation build save more than a minute of installation

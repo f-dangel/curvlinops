@@ -29,7 +29,12 @@ def test_GGNLinearOperator_matvec(case):
     model_func, loss_func, params, data, batch_size_fn = change_dtype(case, float64)
 
     G = GGNLinearOperator(
-        model_func, loss_func, params, data, batch_size_fn=batch_size_fn
+        model_func,
+        loss_func,
+        params,
+        data,
+        batch_size_fn=batch_size_fn,
+        check_deterministic=False,
     )
     G_mat = functorch_ggn(model_func, loss_func, params, data, input_key="x").detach()
 
@@ -57,6 +62,7 @@ def test_GGNLinearOperator_mc_expectation(case, max_repeats: int, mc_samples: in
         data,
         batch_size_fn=batch_size_fn,
         mc_samples=mc_samples,
+        check_deterministic=False,
     )
     G_mat = functorch_ggn(model_func, loss_func, params, data, input_key="x").detach()
 

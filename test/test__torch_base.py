@@ -35,11 +35,7 @@ def test_input_formatting():
 
 def test_empty_shapes_exception():
     """Test that empty input and output shapes raise exceptions."""
-    in_and_out_shapes = [
-        [[], []],
-        [[(1, 2, 3)], []],
-        [[], [(4, 5, 6)]],
-    ]
+    in_and_out_shapes = [[[], []], [[(1, 2, 3)], []], [[], [(4, 5, 6)]]]
     for in_shape, out_shape in in_and_out_shapes:
         with raises(ValueError, match="must be non-empty."):
             _ = PyTorchLinearOperator(in_shape, out_shape)
@@ -66,10 +62,7 @@ def test_output_formatting():
     with raises(ValueError, match="Input must be tensor or list of tensors."):
         _ = Id @ invalid_type
 
-    for invalid_list in [
-        [zeros(2, 3), zeros(4, 6)],
-        [zeros(2, 3, 6), zeros(4, 5, 7)],
-    ]:
+    for invalid_list in [[zeros(2, 3), zeros(4, 6)], [zeros(2, 3, 6), zeros(4, 5, 7)]]:
         with raises(ValueError, match="Input list must contain tensors with shapes"):
             _ = Id @ invalid_list
 
@@ -138,7 +131,9 @@ def test_MutableMapping_no_batch_size_fn(case):
 
     if isinstance(data[0][0], MutableMapping):
         with raises(ValueError):
-            _ = CurvatureLinearOperator(model_func, loss_func, params, data)
+            _ = CurvatureLinearOperator(
+                model_func, loss_func, params, data, check_deterministic=False
+            )
 
 
 def test_check_deterministic(non_deterministic_case):
@@ -207,7 +202,12 @@ def test_check_deterministic_batch(case):
     data = PermutedBatchLoader(data)
     with raises(RuntimeError):
         _ = FixedBatchesMockLinearOperator(
-            model_func, loss_func, params, data, batch_size_fn=batch_size_fn
+            model_func,
+            loss_func,
+            params,
+            data,
+            batch_size_fn=batch_size_fn,
+            check_deterministic=True,
         )
 
 

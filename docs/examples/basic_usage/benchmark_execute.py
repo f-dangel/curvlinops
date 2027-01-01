@@ -578,13 +578,8 @@ def setup_computer(
         The computer instance.
     """
     num_data = sum(X.shape[0] for (X, _) in data)
-    X0, y0 = next(iter(data))
-    num_per_example_loss_terms = y0.numel() // X0.shape[0]
     kwargs = dict(
-        check_deterministic=False,
-        num_data=num_data,
-        num_per_example_loss_terms=num_per_example_loss_terms,
-        separate_weight_and_bias=False,
+        check_deterministic=False, num_data=num_data, separate_weight_and_bias=False
     )
     computer_cls = {
         "EKFAC (hooks)": HooksEKFACComputer,
@@ -630,13 +625,8 @@ def make_precompute_phases(  # noqa: C901
         and ``context`` is an optional callable returning a context manager.
     """
     num_data = sum(X.shape[0] for (X, _) in data)
-    X0, y0 = next(iter(data))
-    num_per_example_loss_terms = y0.numel() // X0.shape[0]
     common_kwargs = dict(
-        check_deterministic=False,
-        num_data=num_data,
-        num_per_example_loss_terms=num_per_example_loss_terms,
-        separate_weight_and_bias=False,
+        check_deterministic=False, num_data=num_data, separate_weight_and_bias=False
     )
 
     if linop_str in _IS_EKFAC and linop_str not in _IS_FX:
@@ -872,10 +862,7 @@ if __name__ == "__main__":
         required=True,
     )
     parser.add_argument(
-        "--device",
-        type=str,
-        help="The device to benchmark.",
-        required=True,
+        "--device", type=str, help="The device to benchmark.", required=True
     )
     parser.add_argument(
         "--reference",

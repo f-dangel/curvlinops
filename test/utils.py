@@ -148,6 +148,7 @@ def block_diagonal(
         params,
         data,
         batch_size_fn=batch_size_fn,
+        check_deterministic=False,
         **(optional_linop_args or {}),
     )
     linop_mat = linop @ eye_like(linop)
@@ -421,8 +422,7 @@ class Conv2dModel(Module):
         self._setting = None
         self._models = {
             "expand": Sequential(
-                Conv2d(3, 2, 4, padding=4 // 2),
-                Rearrange("batch c h w -> batch h w c"),
+                Conv2d(3, 2, 4, padding=4 // 2), Rearrange("batch c h w -> batch h w c")
             ),
             "expand-flatten": Sequential(
                 Conv2d(3, 2, 4, padding=4 // 2),
@@ -676,10 +676,7 @@ def compare_matmat(
 
 
 def compare_consecutive_matmats(
-    op: PyTorchLinearOperator,
-    num_vecs: int = 2,
-    rtol: float = 1e-5,
-    atol: float = 1e-8,
+    op: PyTorchLinearOperator, num_vecs: int = 2, rtol: float = 1e-5, atol: float = 1e-8
 ):
     """Compare applying the linear operator to two identical vectors in sequence.
 
@@ -773,9 +770,7 @@ def eye_like(A: Tensor | PyTorchLinearOperator) -> Tensor:
 
 
 def _test_inplace_activations(
-    linop_cls: type[KFACLinearOperator | EKFACLinearOperator],
-    dev: device,
-    backend: str,
+    linop_cls: type[KFACLinearOperator | EKFACLinearOperator], dev: device, backend: str
 ):
     """Test that (E)KFAC works if the network has in-place activations.
 
@@ -797,7 +792,13 @@ def _test_inplace_activations(
     # 1) compare (E)KFAC and GGN
     ggn = block_diagonal(GGNLinearOperator, model, loss_func, params, data)
     linop = linop_cls(
-        model, loss_func, params, data, fisher_type=FisherType.TYPE2, backend=backend
+        model,
+        loss_func,
+        params,
+        data,
+        fisher_type=FisherType.TYPE2,
+        backend=backend,
+        check_deterministic=False,
     )
     linop_mat = linop @ eye_like(linop)
     assert allclose_report(ggn, linop_mat)
@@ -936,6 +937,7 @@ def _test_ekfac_closer_to_exact_than_kfac(
         fisher_type=fisher_type,
         kfac_approx=kfac_approx,
         backend=backend,
+        check_deterministic=False,
         **optional_linop_args,
     )
     kfac_mat = kfac @ eye_like(kfac)
@@ -949,6 +951,7 @@ def _test_ekfac_closer_to_exact_than_kfac(
         fisher_type=fisher_type,
         kfac_approx=kfac_approx,
         backend=backend,
+        check_deterministic=False,
         **optional_linop_args,
     )
     ekfac_mat = ekfac @ eye_like(ekfac)

@@ -11,8 +11,7 @@ from curvlinops.utils import make_functional_loss
 
 
 def make_batch_hessian_vector_product(
-    f: Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
-    loss_func: Module,
+    f: Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor], loss_func: Module
 ) -> Callable[
     [dict[str, Tensor], Tensor | MutableMapping, tuple, dict[str, Tensor]],
     dict[str, Tensor],
@@ -108,7 +107,9 @@ class HessianLinearOperator(CurvatureLinearOperator):
         >>> data = list(zip(X.split(num_batches), y.split(num_batches)))
         >>>
         >>> # Create Hessian linear operator
-        >>> H_op = HessianLinearOperator(model, loss_func, params, data)
+        >>> H_op = HessianLinearOperator(
+        ...     model, loss_func, params, data, check_deterministic=True
+        ... )
         >>>
         >>> # Compare with the known Hessian matrix 2 I ⊗ Xᵀ X
         >>> H_mat = 2 * kron(eye(D_out), X.T @ X)

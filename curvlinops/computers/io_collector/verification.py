@@ -72,8 +72,7 @@ def _find_all_paths_from(
 
 
 def verify_match_complete(
-    param_nodes: list[Node],
-    detected_paths: list[tuple[Node, ...]],
+    param_nodes: list[Node], detected_paths: list[tuple[Node, ...]]
 ) -> None:
     """Verify that all parameter usages were detected by pattern matching.
 

@@ -87,6 +87,7 @@ def _assert_kfoc_factors_match_dense_svd(case, fisher_type: FisherType):
         params,
         [(X, y)],
         batch_size_fn=batch_size_fn,
+        check_deterministic=False,
         **_kfoc_mc_kwargs(fisher_type),
     )
     _, K_op, PT = kfoc
@@ -156,6 +157,7 @@ def _assert_kfoc_first_order_optimality(case, fisher_type: FisherType):
         params,
         [(X, y)],
         batch_size_fn=batch_size_fn,
+        check_deterministic=False,
         **_kfoc_mc_kwargs(fisher_type),
     )
     _, K_op, _ = kfoc
@@ -178,11 +180,7 @@ def _assert_kfoc_first_order_optimality(case, fisher_type: FisherType):
 @mark.parametrize("fisher_type", [FisherType.TYPE2, FisherType.MC])
 def test_kfoc_factors_match_dense_svd(
     case: tuple[
-        Module,
-        Module,
-        dict[str, Tensor],
-        Iterable[tuple[Tensor, Tensor]],
-        object,
+        Module, Module, dict[str, Tensor], Iterable[tuple[Tensor, Tensor]], object
     ],
     fisher_type: FisherType,
 ):
@@ -204,11 +202,7 @@ def test_kfoc_factors_match_dense_svd(
 @mark.parametrize("fisher_type", [FisherType.TYPE2, FisherType.MC])
 def test_kfoc_factors_match_dense_svd_cnn(
     cnn_case: tuple[
-        Module,
-        Module,
-        dict[str, Tensor],
-        Iterable[tuple[Tensor, Tensor]],
-        object,
+        Module, Module, dict[str, Tensor], Iterable[tuple[Tensor, Tensor]], object
     ],
     fisher_type: FisherType,
 ):
@@ -228,11 +222,7 @@ def test_kfoc_factors_match_dense_svd_cnn(
 @mark.parametrize("fisher_type", [FisherType.TYPE2, FisherType.MC])
 def test_kfoc_first_order_optimality(
     case: tuple[
-        Module,
-        Module,
-        dict[str, Tensor],
-        Iterable[tuple[Tensor, Tensor]],
-        object,
+        Module, Module, dict[str, Tensor], Iterable[tuple[Tensor, Tensor]], object
     ],
     fisher_type: FisherType,
 ):
@@ -254,11 +244,7 @@ def test_kfoc_first_order_optimality(
 @mark.parametrize("fisher_type", [FisherType.TYPE2, FisherType.MC])
 def test_kfoc_first_order_optimality_cnn(
     cnn_case: tuple[
-        Module,
-        Module,
-        dict[str, Tensor],
-        Iterable[tuple[Tensor, Tensor]],
-        object,
+        Module, Module, dict[str, Tensor], Iterable[tuple[Tensor, Tensor]], object
     ],
     fisher_type: FisherType,
 ):
@@ -285,7 +271,12 @@ def test_kfoc_handles_zero_ggn():
     y = rand(3, 2, dtype=float64)
 
     kfoc = KFOCLinearOperator(
-        model, loss_func, params, [(X, y)], fisher_type=FisherType.TYPE2
+        model,
+        loss_func,
+        params,
+        [(X, y)],
+        fisher_type=FisherType.TYPE2,
+        check_deterministic=False,
     )
     K = kfoc @ eye_like(kfoc)
     ggn = block_diagonal(GGNLinearOperator, model, loss_func, params, [(X, y)])
@@ -301,7 +292,14 @@ def test_kfoc_rejects_multi_batch():
     params = dict(model.named_parameters())
     data = [(rand(2, 4), rand(2, 2)), (rand(3, 4), rand(3, 2))]
     with raises(ValueError, match="more than one"):
-        KFOCLinearOperator(model, loss_func, params, data, fisher_type=FisherType.TYPE2)
+        KFOCLinearOperator(
+            model,
+            loss_func,
+            params,
+            data,
+            fisher_type=FisherType.TYPE2,
+            check_deterministic=False,
+        )
 
 
 @mark.parametrize("d_in,d_out", [(4, 1), (1, 3)], ids=["scalar_out", "scalar_in"])
@@ -323,7 +321,12 @@ def test_kfoc_handles_degenerate_svds_shapes(d_in: int, d_out: int):
     X = rand(3, d_in, dtype=float64)
     y = rand(3, d_out, dtype=float64)
     kfoc = KFOCLinearOperator(
-        model, loss_func, params, [(X, y)], fisher_type=FisherType.TYPE2
+        model,
+        loss_func,
+        params,
+        [(X, y)],
+        fisher_type=FisherType.TYPE2,
+        check_deterministic=False,
     )
     ggn = block_diagonal(GGNLinearOperator, model, loss_func, params, [(X, y)])
     assert allclose_report(kfoc @ eye_like(kfoc), ggn)

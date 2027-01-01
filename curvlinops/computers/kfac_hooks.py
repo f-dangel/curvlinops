@@ -25,11 +25,7 @@ from torch import Tensor, autograd
 from torch.nn import Conv2d, Module
 from torch.utils.hooks import RemovableHandle
 
-from curvlinops.computers._base import (
-    ParamGroup,
-    ParamGroupKey,
-    _BaseKFACComputer,
-)
+from curvlinops.computers._base import ParamGroup, ParamGroupKey, _BaseKFACComputer
 from curvlinops.computers.kfac_math import (
     compute_loss_correction,
     grad_to_weight_sharing_format,
@@ -219,6 +215,7 @@ class HooksKFACComputer(_BaseKFACComputer):
         self._generator = _seed_generator(self._generator, self.device, self._seed)
 
         for X, y in self._loop_over_data(desc="KFAC matrices"):
+            self._update_num_per_example_loss_terms(X, y)
             output = self._model_module(X)
             output, y = self._rearrange_for_larger_than_2d_output(output, y)
             self._compute_loss_and_backward(output, y)

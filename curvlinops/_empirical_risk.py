@@ -1,11 +1,13 @@
 """Mixin for classes that iterate over data to compute empirical risk quantities."""
 
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
+from os import path, sep
+from warnings import warn
 
 from torch import Tensor, device, dtype, tensor, zeros_like
 from torch.autograd import grad
 from torch.func import grad_and_value
-from torch.nn import CrossEntropyLoss, Module
+from torch.nn import Module
 from tqdm import tqdm
 
 from curvlinops.utils import (
@@ -14,6 +16,14 @@ from curvlinops.utils import (
     _infer_dtype,
     allclose_report,
     make_functional_call,
+)
+
+#: Shown when the determinism check runs because ``check_deterministic`` was not set.
+_CHECK_DETERMINISTIC_WARNING = (
+    "Running the determinism check, which makes additional passes over the data. "
+    "Pass check_deterministic=True to keep the check and silence this warning, or "
+    "check_deterministic=False to skip the check once you have verified that your "
+    "model and data are deterministic."
 )
 
 
@@ -25,14 +35,9 @@ class _EmpiricalRiskMixin:
             order. When ``True``, the deterministic check also verifies that
             each individual mini-batch matches across two passes. Default:
             ``False``.
-        NEEDS_NUM_PER_EXAMPLE_LOSS_TERMS: Whether the operator requires the
-            number of per-example loss terms (e.g. tokens per sequence). When
-            ``True`` and ``num_per_example_loss_terms`` is not provided, it
-            will be inferred from the data. Default: ``False``.
     """
 
     FIXED_DATA_ORDER: bool = False
-    NEEDS_NUM_PER_EXAMPLE_LOSS_TERMS: bool = False
 
     def __init__(
         self,
@@ -44,8 +49,7 @@ class _EmpiricalRiskMixin:
         progressbar: bool = False,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
         num_data: int | None = None,
-        num_per_example_loss_terms: int | None = None,
-        check_deterministic: bool = True,
+        check_deterministic: bool | None = None,
     ):
         """Set up the shared state for empirical risk computation.
 
@@ -68,15 +72,14 @@ class _EmpiricalRiskMixin:
                 ``None``, defaults to ``X.shape[0]``.
             num_data: Number of data points. If ``None``, it is inferred from the data
                 at the cost of one traversal through the data loader.
-            num_per_example_loss_terms: Number of per-example loss terms, e.g. the
-                number of tokens in a sequence. Only used by subclasses with
-                ``NEEDS_NUM_PER_EXAMPLE_LOSS_TERMS = True``. If ``None``, it is
-                inferred from the data when needed. Default: ``None``.
             check_deterministic: Probe that model and data are deterministic, i.e.
                 that the data does not use ``drop_last`` or data augmentation. Also, the
                 model's forward pass could depend on the order in which mini-batches
-                are presented (BatchNorm, Dropout). Default: ``True``. This is a
-                safeguard, only turn it off if you know what you are doing.
+                are presented (BatchNorm, Dropout). This safeguard makes additional
+                passes over the data. If ``None`` (default), the check runs and a
+                warning points out its cost. Pass ``True`` to run it without the
+                warning, or ``False`` to skip it once you have verified that your
+                model and data are deterministic.
 
         Raises:
             TypeError: If ``params`` is not a ``dict``.
@@ -111,70 +114,49 @@ class _EmpiricalRiskMixin:
             (lambda X: X.shape[0]) if batch_size_fn is None else batch_size_fn
         )
 
-        self._N_data, self._num_per_example_loss_terms = self._get_data_statistics(
-            num_data, num_per_example_loss_terms
-        )
+        self._N_data = self._get_num_data(num_data)
 
-        if check_deterministic:
+        if self._resolve_check_deterministic(check_deterministic):
             self._check_deterministic()
 
-    def _get_data_statistics(
-        self, num_data: int | None, num_per_example_loss_terms: int | None
-    ) -> tuple[int, int | None]:
-        """Determine the number of data points and per-example loss terms.
+    @staticmethod
+    def _resolve_check_deterministic(check_deterministic: bool | None) -> bool:
+        """Decide whether to run the determinism check, warning if it was not set.
 
-        Traverses the data at most once, computing whichever statistics were not
-        explicitly provided. The number of per-example loss terms is only
-        inferred when ``NEEDS_NUM_PER_EXAMPLE_LOSS_TERMS`` is ``True`` and
-        ``num_per_example_loss_terms`` is ``None``.
+        Args:
+            check_deterministic: The user's choice. ``None`` means it was not set.
+
+        Returns:
+            Whether to run the determinism check. ``None`` runs it and warns.
+        """
+        if check_deterministic is None:
+            # Point the warning at the user's code, not at a line in curvlinops.
+            # Python then shows it once per place that creates the object.
+            warn(
+                _CHECK_DETERMINISTIC_WARNING,
+                UserWarning,
+                skip_file_prefixes=(path.dirname(__file__) + sep,),
+            )
+            return True
+        return check_deterministic
+
+    def _get_num_data(self, num_data: int | None) -> int:
+        """Determine the number of data points.
+
+        Traverses the data once, unless the number was explicitly provided.
 
         Args:
             num_data: Number of data points, or ``None`` to infer.
-            num_per_example_loss_terms: Per-example loss terms, or ``None`` to
-                infer when ``NEEDS_NUM_PER_EXAMPLE_LOSS_TERMS`` is ``True``.
 
         Returns:
-            Tuple of ``(N_data, num_per_example_loss_terms)``. The second
-            element is ``None`` when not required.
-
-        Raises:
-            ValueError: If the inferred number of loss terms is not divisible
-                by the number of data points.
+            The number of data points.
         """
-        need_N_data = num_data is None
-        need_loss_terms = (
-            self.NEEDS_NUM_PER_EXAMPLE_LOSS_TERMS
-            and self._loss_func is not None
-            and num_per_example_loss_terms is None
+        if num_data is not None:
+            return num_data
+        return sum(
+            self._batch_size_fn(X)
+            for X, _ in self._loop_over_data(desc="data_statistics")
         )
-        if not need_N_data and not need_loss_terms:
-            return num_data, num_per_example_loss_terms
-
-        # Accumulate number of data points and (maybe) loss terms
-        N_data_acc, num_loss_terms_acc = 0, 0
-        for X, y in self._loop_over_data(desc="data_statistics"):
-            if need_N_data:
-                N_data_acc += self._batch_size_fn(X)
-            if need_loss_terms:
-                num_loss_terms_acc += (
-                    y.numel()
-                    if isinstance(self._loss_func, CrossEntropyLoss)
-                    else y.shape[:-1].numel()
-                )
-
-        # Maybe update number of passed data points and loss terms
-        N_data = N_data_acc if need_N_data else num_data
-
-        if need_loss_terms:
-            if num_loss_terms_acc % N_data != 0:
-                raise ValueError(
-                    "The number of loss terms must be divisible by the number "
-                    f"of data points; num_loss_terms="
-                    f"{num_loss_terms_acc}, N_data={N_data}."
-                )
-            num_per_example_loss_terms = num_loss_terms_acc // N_data
-
-        return N_data, num_per_example_loss_terms
 
     def _check_deterministic(self, rtol: float = 5e-5, atol: float = 1e-6):
         """Check that the data and model are deterministic.

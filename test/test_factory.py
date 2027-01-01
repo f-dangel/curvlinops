@@ -117,10 +117,12 @@ def test_factory_matches_constructor(linop_cls, backend: str):
 
     factory = linop_cls.factory(model, loss_func, **kwargs)
     assert isinstance(factory, LinearOperatorFactory)
-    linop = factory.new_linear_operator(params, data)
+    linop = factory.new_linear_operator(params, data, check_deterministic=False)
     assert type(linop) is linop_cls
 
-    reference = linop_cls(model, loss_func, params, data, **kwargs)
+    reference = linop_cls(
+        model, loss_func, params, data, check_deterministic=False, **kwargs
+    )
     assert allclose_report(linop @ eye_like(linop), reference @ eye_like(reference))
 
 
@@ -151,10 +153,12 @@ def test_factory_reuses_traces(linop_cls, monkeypatch: MonkeyPatch):
         """
         data = _batch(batch_size)
         before = num_traces[0]
-        linop = factory.new_linear_operator(params, data)
+        linop = factory.new_linear_operator(params, data, check_deterministic=False)
         assert (num_traces[0] > before) == expect_tracing
 
-        reference = linop_cls(model, loss_func, params, data, **kwargs)
+        reference = linop_cls(
+            model, loss_func, params, data, check_deterministic=False, **kwargs
+        )
         assert allclose_report(linop @ eye_like(linop), reference @ eye_like(reference))
 
     # first call traces
@@ -194,12 +198,14 @@ def test_factory_other_params_raise():
     model = Sequential(Linear(4, 3), ReLU(), Linear(3, 2))
     data = _batch(5)
     factory = KFACLinearOperator.factory(model, MSELoss(), **KWARGS)
-    factory.new_linear_operator(dict(model.named_parameters()), data)
+    factory.new_linear_operator(
+        dict(model.named_parameters()), data, check_deterministic=False
+    )
 
     # a parameter is missing
     params = {n: p for n, p in model.named_parameters() if n != "0.bias"}
     with raises(ValueError, match=r"Missing: \['0.bias'\]"):
-        factory.new_linear_operator(params, data)
+        factory.new_linear_operator(params, data, check_deterministic=False)
 
     # a parameter has another shape
     other_model = Sequential(Linear(4, 6), ReLU(), Linear(6, 2))
@@ -207,7 +213,9 @@ def test_factory_other_params_raise():
         factory.new_linear_operator(dict(other_model.named_parameters()), data)
 
     # the factory still works for the parameters of the first call
-    factory.new_linear_operator(dict(model.named_parameters()), data)
+    factory.new_linear_operator(
+        dict(model.named_parameters()), data, check_deterministic=False
+    )
 
 
 @mark.parametrize(
@@ -226,7 +234,7 @@ def test_factory_linear_operator_does_not_hold_model(linop_cls, backend: str):
     data = _batch(5)
 
     factory = linop_cls.factory(model, MSELoss(), **_kwargs(linop_cls, backend))
-    linop = factory.new_linear_operator(params, data)
+    linop = factory.new_linear_operator(params, data, check_deterministic=False)
     mat = linop @ eye_like(linop)
 
     model_ref, data_ref = ref(model), ref(data[0][0])
@@ -250,8 +258,10 @@ def test_factory_callable_model_func():
         return functional_call(model, params, (X,))
 
     factory = KFACLinearOperator.factory(model_func, loss_func, **kwargs)
-    linop = factory.new_linear_operator(params, data)
-    reference = KFACLinearOperator(model_func, loss_func, params, data, **kwargs)
+    linop = factory.new_linear_operator(params, data, check_deterministic=False)
+    reference = KFACLinearOperator(
+        model_func, loss_func, params, data, check_deterministic=False, **kwargs
+    )
     assert allclose_report(linop @ eye_like(linop), reference @ eye_like(reference))
 
 

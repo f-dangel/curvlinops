@@ -49,20 +49,11 @@ def every_third_idxs(dim: int):
 
 SUBMATRIX_CASES = [
     # same indices for rows and columns (square matrix)
-    {
-        "row_idx_fn": even_idxs,
-        "col_idx_fn": even_idxs,
-    },
+    {"row_idx_fn": even_idxs, "col_idx_fn": even_idxs},
     # different indices for rows and columns (square matrix if dim is even)
-    {
-        "row_idx_fn": even_idxs,
-        "col_idx_fn": odd_idxs,
-    },
+    {"row_idx_fn": even_idxs, "col_idx_fn": odd_idxs},
     # different indices for rows and columns (rectangular matrix if dim>5)
-    {
-        "row_idx_fn": odd_idxs,
-        "col_idx_fn": every_third_idxs,
-    },
+    {"row_idx_fn": odd_idxs, "col_idx_fn": every_third_idxs},
 ]
 SUBMATRIX_IDS = [
     f"({case['row_idx_fn'].__name__},{case['col_idx_fn'].__name__})"
@@ -81,7 +72,14 @@ def setup_submatrix_linear_operator(case, operator_case, submatrix_case):
     row_idxs = submatrix_case["row_idx_fn"](dim)
     col_idxs = submatrix_case["col_idx_fn"](dim)
 
-    A = operator_case(model_func, loss_func, params, data, batch_size_fn=batch_size_fn)
+    A = operator_case(
+        model_func,
+        loss_func,
+        params,
+        data,
+        batch_size_fn=batch_size_fn,
+        check_deterministic=False,
+    )
     A_sub = SubmatrixLinearOperator(A, row_idxs, col_idxs)
 
     A_functorch = CURVATURE_IN_FUNCTORCH[operator_case](

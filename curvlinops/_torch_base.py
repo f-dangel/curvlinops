@@ -837,9 +837,8 @@ class CurvatureLinearOperator(_EmpiricalRiskMixin, PyTorchLinearOperator):
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
-        check_deterministic: bool = True,
+        check_deterministic: bool | None = None,
         num_data: int | None = None,
-        num_per_example_loss_terms: int | None = None,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
     ):
         """Linear operator for curvature matrices of empirical risks.
@@ -871,19 +870,20 @@ class CurvatureLinearOperator(_EmpiricalRiskMixin, PyTorchLinearOperator):
             check_deterministic: Probe that model and data are deterministic, i.e.
                 that the data does not use ``drop_last`` or data augmentation. Also, the
                 model's forward pass could depend on the order in which mini-batches
-                are presented (BatchNorm, Dropout). Default: ``True``. This is a
-                safeguard, only turn it off if you know what you are doing.
+                are presented (BatchNorm, Dropout). This safeguard makes additional
+                passes over the data. If ``None`` (default), the check runs and a
+                warning points out its cost. Pass ``True`` to run it without the
+                warning, or ``False`` to skip it once you have verified that your
+                model and data are deterministic.
             num_data: Number of data points. If ``None``, it is inferred from the data
                 at the cost of one traversal through the data loader.
-            num_per_example_loss_terms: Number of per-example loss terms, e.g. the
-                number of tokens in a sequence. Only used by subclasses with
-                ``NEEDS_NUM_PER_EXAMPLE_LOSS_TERMS = True``. If ``None``, it is
-                inferred from the data when needed. Default: ``None``.
             batch_size_fn: If the ``X``'s in ``data`` are not ``torch.Tensor``, this
                 needs to be specified. The intended behavior is to consume the first
                 entry of the iterates from ``data`` and return their batch size.
 
         """
+        # Resolve here, so the warning is issued once and both checks see the result
+        check_deterministic = self._resolve_check_deterministic(check_deterministic)
         _EmpiricalRiskMixin.__init__(
             self,
             model_func,
@@ -893,7 +893,6 @@ class CurvatureLinearOperator(_EmpiricalRiskMixin, PyTorchLinearOperator):
             progressbar=progressbar,
             batch_size_fn=batch_size_fn,
             num_data=num_data,
-            num_per_example_loss_terms=num_per_example_loss_terms,
             check_deterministic=check_deterministic,
         )
         PyTorchLinearOperator.__init__(

@@ -89,30 +89,21 @@ INV_CASES_NO_DEVICE = [
     {
         "model_func": lambda: Sequential(Linear(10, 5), ReLU(), Linear(5, 1)),
         "loss_func": lambda: BCEWithLogitsLoss(reduction="mean"),
-        "data": lambda: [
-            (rand(3, 10), rand(3, 1)),
-            (rand(4, 10), rand(4, 1)),
-        ],
+        "data": lambda: [(rand(3, 10), rand(3, 1)), (rand(4, 10), rand(4, 1))],
         "seed": 0,
     },
     # BCE loss, multiple outputs, soft labels (tests the reduction factor)
     {
         "model_func": lambda: Sequential(Linear(10, 5), ReLU(), Linear(5, 2)),
         "loss_func": lambda: BCEWithLogitsLoss(reduction="mean"),
-        "data": lambda: [
-            (rand(3, 10), rand(3, 2)),
-            (rand(4, 10), rand(4, 2)),
-        ],
+        "data": lambda: [(rand(3, 10), rand(3, 2)), (rand(4, 10), rand(4, 2))],
         "seed": 0,
     },
     # BCE loss, multiple outputs, sum reduction, soft labels
     {
         "model_func": lambda: Sequential(Linear(10, 5), ReLU(), Linear(5, 2)),
         "loss_func": lambda: BCEWithLogitsLoss(reduction="sum"),
-        "data": lambda: [
-            (rand(3, 10), rand(3, 2)),
-            (rand(4, 10), rand(4, 2)),
-        ],
+        "data": lambda: [(rand(3, 10), rand(3, 2)), (rand(4, 10), rand(4, 2))],
         "seed": 0,
     },
     ###############################################################################
@@ -322,7 +313,7 @@ CNN_CASES_NO_DEVICE = [
             (rand(5, 1, 20, 20), classification_targets((5,), 10)),
         ],
         "seed": 0,
-    },
+    }
 ]
 CNN_CASES = []
 for cnn_case in CNN_CASES_NO_DEVICE:

@@ -58,9 +58,13 @@ class LinearOperatorFactory:
         >>> params = dict(model.named_parameters())
         >>> factory = KFACLinearOperator.factory(model, loss_func, backend="make_fx")
         >>> data = [(rand(8, 4), rand(8, 2))]
-        >>> K = factory.new_linear_operator(params, data)  # traces the model
+        >>> # traces the model, and checks that model and data are deterministic
+        >>> K = factory.new_linear_operator(params, data, check_deterministic=True)
         >>> new_data = [(rand(8, 4), rand(8, 2))]
-        >>> K_new = factory.new_linear_operator(params, new_data)  # reuses the trace
+        >>> # reuses the trace, and skips the check
+        >>> K_new = factory.new_linear_operator(
+        ...     params, new_data, check_deterministic=False
+        ... )
         >>> K.shape == K_new.shape
         True
     """
@@ -133,9 +137,8 @@ class LinearOperatorFactory:
         self,
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
-        check_deterministic: bool = True,
+        check_deterministic: bool | None = None,
         seed: int = 2_147_483_647,
-        num_per_example_loss_terms: int | None = None,
         num_data: int | None = None,
     ) -> PyTorchLinearOperator:
         """Create a linear operator at the given parameters and data.
@@ -148,13 +151,13 @@ class LinearOperatorFactory:
                 A dictionary mapping parameter names to tensors.
             data: A data loader containing the data of the Fisher/GGN.
             check_deterministic: Whether to check that the data and model are
-                deterministic. Defaults to ``True``. The check makes additional
-                passes over the data. Turn it off after the first call if the
-                following calls use the same kind of data.
+                deterministic, which makes additional passes over the data. If
+                ``None`` (default), the check runs and a warning points out its
+                cost. Pass ``True`` to run it without the warning, e.g. in the
+                first call, and ``False`` to skip it, e.g. in later calls that
+                use the same kind of data.
             seed: The seed for the random number generator used to draw labels
                 from the model's predictive distribution. Defaults to ``2147483647``.
-            num_per_example_loss_terms: Number of per-example loss terms. See
-                :class:`curvlinops.KFACLinearOperator`. Defaults to ``None``.
             num_data: Number of data points. If ``None``, it is inferred from the
                 data at the cost of one traversal through the data loader.
 
@@ -172,7 +175,6 @@ class LinearOperatorFactory:
             data,
             check_deterministic=check_deterministic,
             seed=seed,
-            num_per_example_loss_terms=num_per_example_loss_terms,
             num_data=num_data,
         )
         linop = self._linop_cls.__new__(self._linop_cls)
@@ -183,9 +185,8 @@ class LinearOperatorFactory:
         self,
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
-        check_deterministic: bool,
+        check_deterministic: bool | None,
         seed: int,
-        num_per_example_loss_terms: int | None,
         num_data: int | None,
     ) -> _BaseKFACComputer:
         """Create a computer that reuses and extends this factory's traces.
@@ -194,10 +195,9 @@ class LinearOperatorFactory:
             params: The parameter values at which the Fisher/GGN is approximated.
             data: A data loader containing the data of the Fisher/GGN.
             check_deterministic: Whether to check that the data and model are
-                deterministic.
+                deterministic. ``None`` runs the check and warns about its cost.
             seed: The seed for the random number generator used to draw labels
                 from the model's predictive distribution.
-            num_per_example_loss_terms: Number of per-example loss terms.
             num_data: Number of data points.
 
         Returns:
@@ -210,7 +210,6 @@ class LinearOperatorFactory:
             data,
             check_deterministic=check_deterministic,
             seed=seed,
-            num_per_example_loss_terms=num_per_example_loss_terms,
             num_data=num_data,
             **self._settings,
         )

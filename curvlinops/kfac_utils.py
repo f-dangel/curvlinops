@@ -312,10 +312,7 @@ class ToCanonicalLinearOperator(_CanonicalizationLinearOperator):
             Linear operator that transforms from canonical to parameter form.
         """
         return FromCanonicalLinearOperator(
-            self._param_shapes,
-            self._param_groups,
-            self._device,
-            self._dtype,
+            self._param_shapes, self._param_groups, self._device, self._dtype
         )
 
 
@@ -391,8 +388,5 @@ class FromCanonicalLinearOperator(_CanonicalizationLinearOperator):
             Linear operator that transforms from parameter to canonical form.
         """
         return ToCanonicalLinearOperator(
-            self._param_shapes,
-            self._param_groups,
-            self._device,
-            self._dtype,
+            self._param_shapes, self._param_groups, self._device, self._dtype
         )
