@@ -9,7 +9,7 @@ from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, Module, MSELoss
 
 from curvlinops._torch_base import CurvatureLinearOperator
 from curvlinops.ggn import make_ggn_vector_product
-from curvlinops.utils import make_functional_flattened_model_and_loss
+from curvlinops.utils import make_functional_loss
 
 
 def make_batch_ef_vector_product(
@@ -40,11 +40,11 @@ def make_batch_ef_vector_product(
         ``loss_args = (y,)``, and a vector ``v`` as a dict, and returns the
         mini-batch empirical Fisher applied to ``v`` as a dict.
     """
-    f_flat, c_flat = make_functional_flattened_model_and_loss(f, loss_func)
-    # function that computes gradients of the loss w.r.t. the flattened outputs
-    c_flat_grad = grad(c_flat, argnums=0)
+    c = make_functional_loss(loss_func)
+    # function that computes gradients of the loss w.r.t. the model outputs
+    c_grad = grad(c, argnums=0)
 
-    def c_pseudo_flat(output_flat: Tensor, loss_args: tuple) -> Tensor:
+    def c_pseudo(output: Tensor, loss_args: tuple) -> Tensor:
         """Compute pseudo-loss: L' = 0.5 / c * sum_n <f_n, g_n>^2.
 
         This pseudo-loss L' := 0.5 / c ∑ₙ fₙᵀ (gₙ gₙᵀ) fₙ where gₙ = ∂ℓₙ/∂fₙ
@@ -54,36 +54,29 @@ def make_batch_ef_vector_product(
         The reduction factor adjusts the scale depending on the loss reduction used.
 
         Args:
-            output_flat: Flattened model outputs for the mini-batch.
-            loss_args: Tuple of ``(y,)`` with un-flattened labels for the mini-batch.
+            output: Model outputs for the mini-batch.
+            loss_args: Tuple of ``(y,)`` with labels for the mini-batch.
 
         Returns:
             The pseudo-loss whose GGN is the empirical Fisher on the batch.
         """
-        (y,) = loss_args
-
         # Compute ∂ℓₙ/∂fₙ without reduction factor of L (detached)
-        grad_output_flat = c_flat_grad(output_flat.detach(), (y,))
+        grad_output = c_grad(output.detach(), loss_args)
 
-        # Adjust the scale depending on the loss reduction used
-        num_loss_terms, C = output_flat.shape
-        reduction_factor = {
-            "mean": (
-                num_loss_terms
-                if isinstance(loss_func, CrossEntropyLoss)
-                else num_loss_terms * C
-            ),
-            "sum": 1.0,
-        }[loss_func.reduction]
+        # Number of terms over which a loss with mean reduction averages
+        num_terms = output.numel()
+        if isinstance(loss_func, CrossEntropyLoss):
+            num_terms //= output.shape[1]
+        reduction_factor = {"mean": num_terms, "sum": 1.0}[loss_func.reduction]
 
-        # compute the pseudo-loss
-        grad_output_flat = grad_output_flat * reduction_factor
-        inner_products = einsum(output_flat, grad_output_flat, "n ..., n ... -> n")
+        # compute the pseudo-loss, with one inner product per data point
+        grad_output = grad_output * reduction_factor
+        inner_products = einsum(output, grad_output, "n ..., n ... -> n")
         return 0.5 / reduction_factor * (inner_products**2).sum()
 
     # Create the functional EF-vector product using GGN of pseudo-loss
     # (params_dict, X, loss_args, v) -> EFv
-    return make_ggn_vector_product(f_flat, c_pseudo_flat)
+    return make_ggn_vector_product(f, c_pseudo)
 
 
 class EFLinearOperator(CurvatureLinearOperator):
@@ -112,6 +105,13 @@ class EFLinearOperator(CurvatureLinearOperator):
             \nabla_{\mathbf{\theta}}
             \ell(f_{\mathbf{\theta}}(\mathbf{x}_n), \mathbf{y}_n)
         \right)^\top\,.
+
+    Note:
+        A data point can have several loss terms, for instance one per sequence
+        position. Its loss :math:`\ell` is then the sum of these terms, and
+        ``reduction='mean'`` uses the loss function's average over all terms for
+        :math:`c`. To use one gradient per loss term, move the terms into the batch
+        axis of the model's output and the targets.
 
     Attributes:
         SELF_ADJOINT: Whether the linear operator is self-adjoint. ``True`` for

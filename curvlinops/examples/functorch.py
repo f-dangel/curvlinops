@@ -247,24 +247,17 @@ def functorch_empirical_fisher(
     jac = jacrev(losses, argnums=params_argnum)(X, y, params_dict)
     jac = cat([j.flatten(start_dim=1) for j in jac.values()], dim=1)
 
-    # the losses over which the expectation is taken
-    num_losses = {
-        CrossEntropyLoss: y.numel(),
-        MSELoss: y.shape[:-1].numel(),
-        BCEWithLogitsLoss: y.shape[:-1].numel(),
-    }[loss_func.__class__]
+    # the data points over which the expectation is taken
+    num_data = y.shape[0]
     num_params = sum(p.numel() for p in params_dict.values())
 
-    # the losses which model the same random variable
-    grouped_losses = y.numel() // num_losses
-    jac = jac.reshape(num_losses, grouped_losses, num_params).sum(1)
-    if (
-        isinstance(loss_func, (MSELoss, BCEWithLogitsLoss))
-        and loss_func.reduction == "mean"
-    ):
+    # the losses which belong to the same data point
+    grouped_losses = y.numel() // num_data
+    jac = jac.reshape(num_data, grouped_losses, num_params).sum(1)
+    if loss_func.reduction == "mean":
         jac /= sqrt(grouped_losses)
 
-    normalization = {"sum": 1, "mean": num_losses}[loss_func.reduction]
+    normalization = {"sum": 1, "mean": num_data}[loss_func.reduction]
     return jac.T @ jac / normalization
 
 
