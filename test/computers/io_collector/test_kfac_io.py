@@ -15,13 +15,7 @@ from torch.nn import (
     ReLU,
     Sequential,
 )
-from torch.nn.functional import (
-    adaptive_avg_pool2d,
-    conv2d,
-    linear,
-    max_pool2d,
-    relu,
-)
+from torch.nn.functional import adaptive_avg_pool2d, conv2d, linear, max_pool2d, relu
 
 from curvlinops.computers.io_collector import with_kfac_io
 from curvlinops.kfac_utils import FisherType

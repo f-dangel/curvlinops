@@ -175,8 +175,13 @@ ignore = [
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
-skip-magic-trailing-comma = false
+# Collapse a construct onto one line whenever it fits, even if it ends with a comma
+skip-magic-trailing-comma = true
 line-ending = "auto"
+
+[tool.ruff.lint.isort]
+# Required by `skip-magic-trailing-comma = true` above
+split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]
 "docs/examples/basic_usage/example_*.py" = [

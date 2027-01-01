@@ -145,6 +145,11 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Internal
 
+- `ruff format` puts a call, signature or import on one line whenever it fits,
+  even if it ends with a comma, and `ruff format --check` fails otherwise. So a
+  call that loses an argument no longer stays spread over several lines
+  ([PR](https://github.com/f-dangel/curvlinops/pull/323))
+
 - The tests run about 3.5 times faster on GitHub, and each CI job and the
   documentation build save more than a minute of installation
   ([PR](https://github.com/f-dangel/curvlinops/pull/322)):

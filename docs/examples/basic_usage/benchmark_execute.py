@@ -843,10 +843,7 @@ if __name__ == "__main__":
         required=True,
     )
     parser.add_argument(
-        "--device",
-        type=str,
-        help="The device to benchmark.",
-        required=True,
+        "--device", type=str, help="The device to benchmark.", required=True
     )
     parser.add_argument(
         "--reference",

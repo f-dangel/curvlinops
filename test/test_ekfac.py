@@ -220,12 +220,7 @@ def test_ekfac_mc(
     )
 
     ggn = block_diagonal(
-        GGNLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        GGNLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
     ekfac = EKFACLinearOperator(
         model,
@@ -279,12 +274,7 @@ def test_ekfac_mc_weight_sharing(
     )
 
     ggn = block_diagonal(
-        GGNLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        GGNLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
     ekfac = EKFACLinearOperator(
         model,
@@ -316,12 +306,7 @@ def test_ekfac_one_datum(
     model, loss_func, params, data, batch_size_fn = kfac_exact_one_datum_case
 
     ggn = block_diagonal(
-        GGNLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        GGNLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
     ekfac = EKFACLinearOperator(
         model,
@@ -351,12 +336,7 @@ def test_ekfac_mc_one_datum(
     )
 
     ggn = block_diagonal(
-        GGNLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        GGNLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
     ekfac = EKFACLinearOperator(
         model,
@@ -395,12 +375,7 @@ def test_ekfac_ef_one_datum(
     )
 
     ef = block_diagonal(
-        EFLinearOperator,
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn=batch_size_fn,
+        EFLinearOperator, model, loss_func, params, data, batch_size_fn=batch_size_fn
     )
 
     ekfac = EKFACLinearOperator(
@@ -468,10 +443,7 @@ def test_multi_dim_output(
         manual_seed(711)
         model = Sequential(Linear(5, 4), Linear(4, 3)).to(dev)
     elif issubclass(loss, BCEWithLogitsLoss):
-        data = [
-            (X1, rand(2, 7, 5, 3)),
-            (X2, rand(4, 7, 5, 3)),
-        ]
+        data = [(X1, rand(2, 7, 5, 3)), (X2, rand(4, 7, 5, 3))]
         manual_seed(711)
         model = Sequential(Linear(5, 4), Linear(4, 3)).to(dev)
     else:
@@ -482,9 +454,7 @@ def test_multi_dim_output(
         manual_seed(711)
         # rearrange is necessary to get the expected output shape for ce loss
         model = Sequential(
-            Linear(5, 4),
-            Linear(4, 3),
-            Rearrange("batch ... c -> batch c ..."),
+            Linear(5, 4), Linear(4, 3), Rearrange("batch ... c -> batch c ...")
         ).to(dev)
 
     # EKFAC for deep linear network with 4d input and output
@@ -536,10 +506,7 @@ def test_expand_setting_scaling(
             (X2, regression_targets((4, S * S * 3))),
         ]
     elif issubclass(loss, BCEWithLogitsLoss):
-        data = [
-            (X1, rand(2, S * S * 3)),
-            (X2, rand(4, S * S * 3)),
-        ]
+        data = [(X1, rand(2, S * S * 3)), (X2, rand(4, S * S * 3))]
     else:
         data = [
             (X1, classification_targets((2 * S * S,), 3)),
@@ -598,13 +565,7 @@ def test_trace(inv_case):
     """Test that the trace property of EKFACLinearOperator works."""
     model, loss_func, params, data, batch_size_fn = inv_case
     _test_property(
-        EKFACLinearOperator,
-        "trace",
-        model,
-        loss_func,
-        params,
-        data,
-        batch_size_fn,
+        EKFACLinearOperator, "trace", model, loss_func, params, data, batch_size_fn
     )
 
 
@@ -667,10 +628,7 @@ def test_ekfac_torch_save_load(tmp_path: Path) -> None:
 @mark.parametrize("fisher_type", [FisherType.TYPE2, FisherType.EMPIRICAL])
 @mark.parametrize("kfac_approx", HooksEKFACComputer._SUPPORTED_KFAC_APPROX)
 def test_ekfac_closer_to_exact_than_kfac(
-    inv_case,
-    fisher_type: FisherType,
-    kfac_approx: KFACType,
-    backend: str,
+    inv_case, fisher_type: FisherType, kfac_approx: KFACType, backend: str
 ):
     """Test that EKFAC is closer in Frobenius norm to the exact quantity than KFAC."""
     model, loss_func, params, data, batch_size_fn = change_dtype(inv_case, float64)
@@ -690,10 +648,7 @@ def test_ekfac_closer_to_exact_than_kfac(
 @mark.parametrize("fisher_type", HooksEKFACComputer._SUPPORTED_FISHER_TYPE)
 @mark.parametrize("kfac_approx", HooksEKFACComputer._SUPPORTED_KFAC_APPROX)
 def test_ekfac_closer_to_exact_than_kfac_weight_sharing(
-    cnn_case,
-    kfac_approx: KFACType,
-    fisher_type: FisherType,
-    backend: str,
+    cnn_case, kfac_approx: KFACType, fisher_type: FisherType, backend: str
 ):
     """Test that EKFAC is closer in Frobenius norm to the exact quantity than KFAC.
 

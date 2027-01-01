@@ -126,10 +126,7 @@ class LayerIO:
         )
 
     def populate(
-        self,
-        params: dict[str, Tensor],
-        X: Tensor | MutableMapping,
-        y: Tensor,
+        self, params: dict[str, Tensor], X: Tensor | MutableMapping, y: Tensor
     ) -> tuple[dict[str, Tensor], dict[str, Tensor]]:
         """Run forward + backward; return per-layer raw IO.
 
@@ -192,9 +189,7 @@ class LayerIO:
         return layer_inputs, layer_output_grads
 
     def snapshot(
-        self,
-        layer_inputs: dict[str, Tensor],
-        layer_output_grads: dict[str, Tensor],
+        self, layer_inputs: dict[str, Tensor], layer_output_grads: dict[str, Tensor]
     ) -> LayerIOSnapshot:
         """Wrap raw per-batch IO in a snapshot with per-group accessors.
 

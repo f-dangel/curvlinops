@@ -36,8 +36,7 @@ class AffineLayerInfo:
 
 
 def as_tuple(
-    info: AffineLayerInfo,
-    node_name_to_param_name: dict[str, str],
+    info: AffineLayerInfo, node_name_to_param_name: dict[str, str]
 ) -> tuple[str, Node, Node, str | None, str | None, dict[str, Any]]:
     """Create a layer info tuple from an AffineLayerInfo object.
 
@@ -61,14 +60,7 @@ def as_tuple(
     else:
         bias_name = None
 
-    return (
-        info.operation,
-        info.y,
-        info.x,
-        weight_name,
-        bias_name,
-        info.hyperparams,
-    )
+    return (info.operation, info.y, info.x, weight_name, bias_name, info.hyperparams)
 
 
 class _PatternMatcher:

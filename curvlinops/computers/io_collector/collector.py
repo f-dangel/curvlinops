@@ -38,14 +38,11 @@ ParamIOFunction: TypeAlias = Callable[
     [dict[str, Tensor], Tensor], tuple[Tensor | tuple[Any, ...], ...]
 ]
 KFACIOFunction: TypeAlias = Callable[
-    [dict[str, Tensor], Tensor],
-    tuple[Tensor, dict[str, Tensor], dict[str, Tensor]],
+    [dict[str, Tensor], Tensor], tuple[Tensor, dict[str, Tensor], dict[str, Tensor]]
 ]
 
 KFACIOResult: TypeAlias = tuple[
-    KFACIOFunction,
-    dict[str, dict[str, str]],
-    dict[str, dict[str, Any]],
+    KFACIOFunction, dict[str, dict[str, str]], dict[str, dict[str, Any]]
 ]
 
 

@@ -25,11 +25,7 @@ from torch import Tensor, autograd
 from torch.nn import Conv2d, Module
 from torch.utils.hooks import RemovableHandle
 
-from curvlinops.computers._base import (
-    ParamGroup,
-    ParamGroupKey,
-    _BaseKFACComputer,
-)
+from curvlinops.computers._base import ParamGroup, ParamGroupKey, _BaseKFACComputer
 from curvlinops.computers.kfac_math import (
     compute_loss_correction,
     grad_to_weight_sharing_format,

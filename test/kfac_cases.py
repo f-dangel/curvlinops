@@ -160,10 +160,7 @@ KFAC_EXACT_ONE_DATUM_CASES_NO_DEVICE = [
 KFAC_EXACT_ONE_DATUM_CASES = []
 for case in KFAC_EXACT_ONE_DATUM_CASES_NO_DEVICE:
     for device in get_available_devices():
-        case_with_device = {
-            **case,
-            "device": device,
-        }
+        case_with_device = {**case, "device": device}
         KFAC_EXACT_ONE_DATUM_CASES.append(case_with_device)
 
 

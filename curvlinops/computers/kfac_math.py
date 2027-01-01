@@ -37,11 +37,7 @@ from typing import Any
 
 from torch import Tensor, cat
 
-from curvlinops.kfac_utils import (
-    KFACType,
-    extract_averaged_patches,
-    extract_patches,
-)
+from curvlinops.kfac_utils import KFACType, extract_averaged_patches, extract_patches
 
 
 def input_to_weight_sharing_format(
@@ -170,9 +166,7 @@ def grad_to_weight_sharing_format(
 
 
 def compute_loss_correction(
-    batch_size: int,
-    num_per_example_loss_terms: int,
-    loss_reduction: str,
+    batch_size: int, num_per_example_loss_terms: int, loss_reduction: str
 ) -> float:
     """Compute the loss correction factor for gradient covariances.
 
@@ -190,7 +184,6 @@ def compute_loss_correction(
         Scalar correction factor.
     """
     num_loss_terms = batch_size * num_per_example_loss_terms
-    return {
-        "sum": 1.0,
-        "mean": num_loss_terms**2 / num_per_example_loss_terms,
-    }[loss_reduction]
+    return {"sum": 1.0, "mean": num_loss_terms**2 / num_per_example_loss_terms}[
+        loss_reduction
+    ]
