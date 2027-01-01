@@ -137,6 +137,11 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Internal
 
+- The KFAC computers no longer flatten the model output. Both backends call one
+  function that creates the backpropagated vectors in the output's shape and
+  scales them for the loss reduction
+  ([PR](https://github.com/f-dangel/curvlinops/pull/326))
+
 - The KFAC and EKFAC computers no longer store the number of per-example loss
   terms between batches. The hooks backends scale the backpropagated vectors
   instead of correcting the loss scaling inside the hooks

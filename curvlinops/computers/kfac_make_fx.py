@@ -117,8 +117,6 @@ class MakeFxKFACComputer(_BaseKFACComputer):
     Supports plain callable ``model_func``.
     """
 
-    _output_check_fn: Callable[[Tensor, Tensor], object] | None = None
-
     def _trace_batch_functions(self) -> tuple[dict[int, Callable], list[ParamGroup]]:
         """Trace per-batch KFAC computation for all batch sizes in the data.
 

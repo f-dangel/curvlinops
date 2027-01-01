@@ -142,11 +142,6 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
     :func:`make_compute_ekfac_eigencorrection_batch`.
     """
 
-    @property
-    def _output_check_fn(self) -> Callable[[Tensor, Tensor], object]:
-        """EKFAC's 2d-output guard, exposed to :class:`LayerIO` via ``populate``."""
-        return self._rearrange_for_larger_than_2d_output
-
     def _trace_eigencorrection_batch_functions(
         self,
     ) -> tuple[dict[int, Callable], list[ParamGroup]]:

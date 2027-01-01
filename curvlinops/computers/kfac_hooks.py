@@ -16,6 +16,7 @@ and generalized to all linear layers with weight sharing in
   Kronecker-Factored Approximate Curvature for Modern Neural Network Architectures (NeurIPS).
 """
 
+from collections.abc import MutableMapping
 from contextlib import contextmanager
 from functools import partial
 from math import sqrt
@@ -217,9 +218,7 @@ class HooksKFACComputer(_BaseKFACComputer):
         num_terms = None  # number of per-example loss terms
         for X, y in self._loop_over_data(desc="KFAC matrices"):
             num_terms = self._get_num_per_example_loss_terms(X, y, num_terms)
-            output = self._model_module(X)
-            output, y = self._rearrange_for_larger_than_2d_output(output, y)
-            self._compute_loss_and_backward(output, y, num_terms)
+            self._forward_and_backward(X, y)
 
         # clean up
         for handle in hook_handles:
@@ -231,38 +230,29 @@ class HooksKFACComputer(_BaseKFACComputer):
 
         return input_covariances, gradient_covariances, mapping
 
-    def _compute_loss_and_backward(
-        self, output: Tensor, y: Tensor, num_per_example_loss_terms: int
-    ):
-        r"""Compute the loss and the backward pass(es) required for KFAC.
+    def _forward_and_backward(self, X: Tensor | MutableMapping, y: Tensor):
+        r"""Run the forward pass and the backward pass(es) required for KFAC.
+
+        The hooks accumulate their quantities during these passes.
 
         Args:
-            output: The model's prediction
-                :math:`\{f_\mathbf{\theta}(\mathbf{x}_n)\}_{n=1}^N`.
+            X: The inputs :math:`\{\mathbf{x}_n\}_{n=1}^N`.
             y: The labels :math:`\{\mathbf{y}_n\}_{n=1}^N`.
-            num_per_example_loss_terms: Number of loss terms per data point.
-
-        Raises:
-            ValueError: If the output is not 2d and y is not 1d/2d.
         """
-        if output.ndim != 2 or y.ndim not in {1, 2}:
-            raise ValueError(
-                "Only 2d output and 1d/2d target are supported. "
-                f"Got {output.ndim=} and {y.ndim=}."
-            )
+        output = self._model_module(X)
+        if self._output_check_fn is not None:
+            self._output_check_fn(output, y)
 
         # Compute the gradients w.r.t. the network's output that will be
         # backpropagated to compute the KFAC approximation.
-        # Detach output: we only need values for the backpropagated vectors.
-        grad_outputs = self._grad_outputs_computer(output.detach(), y, self._generator)
+        grad_outputs = self._grad_outputs_computer(output, y, self._generator)
 
-        # A loss with mean reduction divides by the number of all loss terms. The
-        # hooks multiply each backpropagated vector with itself, so each vector
-        # carries the square root of this factor.
-        num_loss_terms = self._N_data * num_per_example_loss_terms
-        reduction = self._loss_func.reduction
-        scale = {"sum": 1.0, "mean": 1.0 / sqrt(num_loss_terms)}[reduction]
-        grad_outputs.mul_(scale)
+        # With mean reduction, the vectors are scaled for the batch's average.
+        # The hooks multiply each vector with itself and add the result to the
+        # average over all data, so each vector carries the square root of the
+        # batch's share of the data.
+        if self._loss_func.reduction == "mean":
+            grad_outputs.mul_(sqrt(self._batch_size_fn(X) / self._N_data))
 
         # Backpropagate all vectors (0 for forward-only, 1 for empirical,
         # mc_samples for MC, and C (number of output features per datum) for TYPE2).
@@ -342,7 +332,7 @@ class HooksKFACComputer(_BaseKFACComputer):
         )
 
         # Note: mc_samples scaling is already handled inside make_grad_output_fn,
-        # the loss reduction's scaling in ``_compute_loss_and_backward``.
+        # the loss reduction's scaling in ``_forward_and_backward``.
         covariance = einsum(g, g, "batch shared i, batch shared j -> i j")
         self._set_or_add_(gradient_covariances, tuple(group.values()), covariance)
 
