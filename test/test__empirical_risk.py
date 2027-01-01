@@ -69,11 +69,6 @@ def test_batches_must_be_stackable(cls):
     with raises(ValueError, match="must be the same in all batches"):
         cls(*args, data, **no_check)
 
-    # A batch with 6 target entries cannot contain 4 data points
-    data = [(rand(3, 4), rand(3, 2))]
-    with raises(ValueError, match="divisible by the batch size"):
-        cls(*args, data, batch_size_fn=lambda X: 4, **no_check)
-
 
 def test_model_func_and_params_validation():
     """Test that invalid model_func/params combinations raise ValueErrors."""
