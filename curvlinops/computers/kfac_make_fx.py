@@ -33,7 +33,6 @@ def make_compute_kfac_batch(
     mc_samples: int = 1,
     kfac_approx: str = KFACType.EXPAND,
     separate_weight_and_bias: bool = True,
-    output_check_fn: Callable[[Tensor, Tensor], object] | None = None,
 ) -> tuple[
     Callable[
         [dict[str, Tensor], Tensor | MutableMapping, Tensor],
@@ -64,9 +63,6 @@ def make_compute_kfac_batch(
             ``KFACType.REDUCE``). Defaults to ``KFACType.EXPAND``.
         separate_weight_and_bias: Whether to treat weights and biases
             separately. Defaults to ``True``.
-        output_check_fn: Optional ``(output, y) -> object`` callback
-            forwarded to :class:`LayerIO`; raise inside it to reject
-            unsupported output/target shapes.
 
     Returns:
         Tuple of ``(traced_fn, mapping)`` where ``traced_fn`` is a compiled
@@ -83,7 +79,6 @@ def make_compute_kfac_batch(
         mc_samples=mc_samples,
         kfac_approx=kfac_approx,
         separate_weight_and_bias=separate_weight_and_bias,
-        output_check_fn=output_check_fn,
     )
 
     def compute_batch(
@@ -142,7 +137,6 @@ class MakeFxKFACComputer(_BaseKFACComputer):
                 mc_samples=self._mc_samples,
                 kfac_approx=self._kfac_approx,
                 separate_weight_and_bias=self._separate_weight_and_bias,
-                output_check_fn=self._output_check_fn,
             )
         return traced_fns, mapping
 

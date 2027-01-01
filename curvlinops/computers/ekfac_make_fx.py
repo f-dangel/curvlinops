@@ -54,7 +54,6 @@ def make_compute_ekfac_eigencorrection_batch(
     fisher_type: FisherType = FisherType.MC,
     mc_samples: int = 1,
     separate_weight_and_bias: bool = True,
-    output_check_fn: Callable[[Tensor, Tensor], object] | None = None,
 ) -> tuple[
     Callable[
         [
@@ -87,9 +86,6 @@ def make_compute_ekfac_eigencorrection_batch(
         mc_samples: Number of Monte-Carlo samples. Defaults to ``1``.
         separate_weight_and_bias: Whether to treat weights and biases
             separately. Defaults to ``True``.
-        output_check_fn: Optional ``(output, y) -> object`` callback
-            forwarded to :class:`LayerIO`; raise inside it to reject
-            unsupported output/target shapes.
 
     Returns:
         Tuple of ``(traced_fn, mapping)`` where ``traced_fn`` is a compiled
@@ -106,7 +102,6 @@ def make_compute_ekfac_eigencorrection_batch(
         mc_samples=mc_samples,
         kfac_approx=KFACType.EXPAND,
         separate_weight_and_bias=separate_weight_and_bias,
-        output_check_fn=output_check_fn,
     )
     examples = _build_example_eigvecs(io, params)
 
@@ -169,7 +164,6 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
                 fisher_type=self._fisher_type,
                 mc_samples=self._mc_samples,
                 separate_weight_and_bias=self._separate_weight_and_bias,
-                output_check_fn=self._output_check_fn,
             )
         return traced_fns, mapping
 

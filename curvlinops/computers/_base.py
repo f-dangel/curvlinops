@@ -47,8 +47,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
     _SUPPORTED_MODULES = (Linear, Conv2d)
     _SUPPORTED_FISHER_TYPE: FisherType = FisherType
     _SUPPORTED_KFAC_APPROX: KFACType = KFACType
-    # Optional ``(output, y) -> object`` that raises for unsupported model outputs
-    _output_check_fn: Callable[[Tensor, Tensor], object] | None = None
 
     def __init__(
         self,
