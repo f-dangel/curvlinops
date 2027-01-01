@@ -119,6 +119,15 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Internal
 
+- Require Python 3.12 or newer (drops Python 3.10 and 3.11)
+  ([PR](https://github.com/f-dangel/curvlinops/pull/322))
+
+- Reduce the run time of the tests and the documentation build on CI: run the
+  tests with 4 workers, measure coverage with `sys.monitoring`, install PyTorch
+  without the GPU libraries using `uv`, and run the workflows only for pull
+  requests and pushes to `main`
+  ([PR](https://github.com/f-dangel/curvlinops/pull/322))
+
 - Skip the `torch.compile` measurements of the benchmark tutorial when building
   the documentation on Read the Docs, to stay below its build time limit
   ([PR](https://github.com/f-dangel/curvlinops/pull/315))
