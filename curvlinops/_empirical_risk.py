@@ -46,12 +46,17 @@ class _EmpiricalRiskMixin:
         model_func: Module
         | Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
         loss_func: Callable[[Tensor, Tensor], Tensor] | None,
+        params: dict[str, Tensor] | None = None,
+        data: Iterable[tuple[Tensor | MutableMapping, Tensor]] | None = None,
         progressbar: bool = False,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
+        check_deterministic: bool | None = None,
     ):
-        """Set up what is fixed for a model: its function, the loss, and options.
+        """Set up the shared state for empirical risk computation.
 
-        Parameter values and data are set with :meth:`_set_params_and_data`.
+        A class that evaluates at several parameter values or data sets leaves
+        ``params`` and ``data`` out, and calls :meth:`_set_params_and_data` before
+        each evaluation.
 
         Args:
             model_func: The neural network's forward pass, defining the functional
@@ -61,13 +66,20 @@ class _EmpiricalRiskMixin:
             loss_func: Loss function criterion. Maps predictions and mini-batch labels
                 to a scalar value. ``None`` means the represented quantity is independent
                 of the loss function.
+            params: The parameter values, see :meth:`_set_params_and_data`. Pass
+                both ``params`` and ``data``, or neither.
+            data: The data, see :meth:`_set_params_and_data`.
             progressbar: Show a progressbar during computation.
                 Default: ``False``.
             batch_size_fn: Function that computes the batch size from input data. If
                 ``None``, defaults to ``X.shape[0]``.
+            check_deterministic: Whether to probe that model and data are
+                deterministic, see :meth:`_set_params_and_data`. Only used if
+                ``params`` and ``data`` are passed.
 
         Raises:
             ValueError: If ``model_func`` is neither an ``nn.Module`` nor a callable.
+            ValueError: If only one of ``params`` and ``data`` is passed.
         """
         if isinstance(model_func, Module):
             self._model_func = make_functional_call(model_func)
@@ -84,6 +96,10 @@ class _EmpiricalRiskMixin:
         self._batch_size_fn = (
             (lambda X: X.shape[0]) if batch_size_fn is None else batch_size_fn
         )
+        if (params is None) != (data is None):
+            raise ValueError("Pass both `params` and `data`, or neither.")
+        if params is not None:
+            self._set_params_and_data(params, data, check_deterministic)
 
     def _set_params_and_data(
         self,
