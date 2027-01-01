@@ -163,34 +163,3 @@ def grad_to_weight_sharing_format(
         g = g.flatten(num_leading_dims, -2)
 
     return g.contiguous()  # torch.compile needs contiguous tensors for reshape ops
-
-
-def compute_loss_correction(
-    batch_size: int,
-    num_per_example_loss_terms: int,
-    loss_reduction: str,
-    n_data: int | None = None,
-) -> float:
-    """Compute the loss correction factor for gradient covariances.
-
-    For ``"sum"`` reduction, returns ``1.0`` (no correction needed).
-    For ``"mean"`` reduction, returns
-    ``num_loss_terms² / (num_per_example_loss_terms * n_data)`` when ``n_data``
-    is given, or ``num_loss_terms² / num_per_example_loss_terms`` otherwise.
-
-    Args:
-        batch_size: Batch size.
-        num_per_example_loss_terms: Number of loss terms per example.
-        loss_reduction: ``"sum"`` or ``"mean"``.
-        n_data: Total dataset size. When given, the ``1/N_data`` normalization
-            is included in the correction. When ``None``, the caller handles
-            ``N_data`` normalization separately.
-
-    Returns:
-        Scalar correction factor.
-    """
-    num_loss_terms = batch_size * num_per_example_loss_terms
-    denominator = num_per_example_loss_terms
-    if n_data is not None:
-        denominator *= n_data
-    return {"sum": 1.0, "mean": num_loss_terms**2 / denominator}[loss_reduction]

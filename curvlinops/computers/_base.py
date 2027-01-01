@@ -162,8 +162,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         self._fisher_type = fisher_type
         self._mc_samples = mc_samples
         self._kfac_approx = kfac_approx
-        # Read from the batches in ``_update_num_per_example_loss_terms``
-        self._num_per_example_loss_terms: int | None = None
 
         # Function (prediction_batch, label_batch) -> grad_outputs for backpropagation
         self._grad_outputs_computer = self._set_up_grad_outputs_computer(
@@ -181,15 +179,22 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             batch_size_fn=batch_size_fn,
         )
 
-    def _update_num_per_example_loss_terms(self, X: Tensor | MutableMapping, y: Tensor):
-        """Read the number of per-example loss terms from a batch and store it.
+    def _get_num_per_example_loss_terms(
+        self, X: Tensor | MutableMapping, y: Tensor, previous: int | None
+    ) -> int:
+        """Read the number of per-example loss terms from a batch.
 
         For instance, the number of per-example loss terms is the number of tokens
-        in a sequence. Must be called on every batch before it is processed.
+        in a sequence.
 
         Args:
             X: Input to the DNN.
             y: Ground truth.
+            previous: The previous batch's number of per-example loss terms, or
+                ``None`` for the first batch.
+
+        Returns:
+            The batch's number of per-example loss terms.
 
         Raises:
             ValueError: If the batch's number of loss terms is not divisible by its
@@ -209,13 +214,12 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             )
         num_per_example_loss_terms = num_loss_terms // batch_size
 
-        previous = self._num_per_example_loss_terms
         if previous is not None and previous != num_per_example_loss_terms:
             raise ValueError(
                 "The number of per-example loss terms must be the same in all "
                 f"batches. Got {num_per_example_loss_terms} after {previous}."
             )
-        self._num_per_example_loss_terms = num_per_example_loss_terms
+        return num_per_example_loss_terms
 
     def compute(
         self,

@@ -210,9 +210,10 @@ class MakeFxEKFACComputer(_EKFACMixin, MakeFxKFACComputer):
         # Seed only for stochastic fisher types. fork_rng_with_seed isolates
         # the seed from the caller's global RNG state.
         seed = self._seed if self._fisher_type == FisherType.MC else None
+        num_terms = None  # number of per-example loss terms
         with fork_rng_with_seed(seed), no_grad():
             for X, y in self._loop_over_data(desc="Eigenvalue correction"):
-                self._update_num_per_example_loss_terms(X, y)
+                num_terms = self._get_num_per_example_loss_terms(X, y, num_terms)
                 batch_size = self._batch_size_fn(X)
                 eigcorrs = eigencorrection_fns[batch_size](
                     self._params, X, y, input_covariances, gradient_covariances
