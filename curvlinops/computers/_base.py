@@ -337,24 +337,28 @@ class _EKFACMixin:
         """
         raise NotImplementedError
 
-    @staticmethod
-    def _output_check_fn(output: Tensor, y: Tensor) -> None:
-        r"""Reject >2d output for EKFAC.
+    def _output_check_fn(self, output: Tensor, y: Tensor) -> None:
+        r"""Reject >2d output for EKFAC with the empirical Fisher.
 
-        EKFAC's individual gradient implementation does not support loss terms
-        that depend on each other (i.e., loss terms other than per-data point).
+        The empirical Fisher backpropagates one vector that holds all loss terms.
+        With several loss terms per data point, the corrected eigenvalues would
+        use gradients per data point, but the Kronecker factors gradients per
+        loss term. The other Fisher types use gradients per data point in both.
 
         Args:
             output: The model's prediction.
             y: The labels.
 
         Raises:
-            ValueError: If the output is not 2d and y is not 1d/2d.
+            ValueError: If the Fisher is empirical, and the output is not 2d or
+                y is not 1d/2d.
         """
+        if self._fisher_type != FisherType.EMPIRICAL:
+            return
         if output.ndim != 2 or y.ndim not in {1, 2}:
             raise ValueError(
-                "Only 2d output and 1d/2d target are supported for EKFAC. "
-                f"Got {output.ndim=} and {y.ndim=}."
+                "Only 2d output and 1d/2d target are supported for EKFAC with "
+                f"FisherType.EMPIRICAL. Got {output.ndim=} and {y.ndim=}."
             )
 
     @staticmethod

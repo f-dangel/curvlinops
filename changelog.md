@@ -25,6 +25,11 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Added/New
 
+- `EKFACLinearOperator` supports models with several predictions per data
+  point, like a sequence or one class per pixel, with `FisherType.TYPE2` and
+  `FisherType.MC`. `FisherType.EMPIRICAL` still requires a 2d model output
+  ([PR](https://github.com/f-dangel/curvlinops/pull/332))
+
 - **Backward-incompatible:** All linear operators raise an error if the batches
   differ in their number of target entries per data point, for instance in
   their sequence length. The result is defined as that of one batch containing

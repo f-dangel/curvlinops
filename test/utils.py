@@ -205,8 +205,8 @@ class WeightShareModel(Sequential):
 
         Args:
             *args: Modules of the sequential model.
-            setting: The weight-sharing setting of the model. One of ``'expand'``,
-                ``'expand-flatten'``, or ``'reduce'``.
+            setting: The weight-sharing setting of the model. One of ``'expand'``
+                or ``'reduce'``.
             loss: The type of loss function the model is used with. One of ``'MSE'``,
                 ``'CE'``, or ``'BCE'``.
             num_output_feature_dims: Number of feature dimensions in the output
@@ -242,13 +242,11 @@ class WeightShareModel(Sequential):
             setting: The weight-sharing setting of the model.
 
         Raises:
-            ValueError: If ``setting`` is neither ``'expand'``,``'expand-flatten'``, nor
-                ``'reduce'``.
+            ValueError: If ``setting`` is neither ``'expand'`` nor ``'reduce'``.
         """
-        if setting not in {"expand", "expand-flatten", "reduce"}:
+        if setting not in {"expand", "reduce"}:
             raise ValueError(
-                "Expected 'setting' to be 'expand', 'expand-flatten', or 'reduce', got "
-                f"{setting}."
+                f"Expected 'setting' to be 'expand' or 'reduce', got {setting}."
             )
         self._setting = setting
 
@@ -316,11 +314,7 @@ class WeightShareModel(Sequential):
             # Example: Transformer for translation: (sequence_length, c)
             # (although second and third dimension would have to be transposed for
             # classification)
-            if self.setting == "expand-flatten":
-                # Example: Pixel-wise MSE loss for diffusion model:
-                # (height, width, c) -> (height * width * c)
-                x_n = rearrange(x_n, "... c -> (... c)")
-            elif x_n.ndim > 1 and self.loss == "CE":
+            if x_n.ndim > 1 and self.loss == "CE":
                 x_n = rearrange(x_n, "... c -> c ...")
 
             return x_n
@@ -424,10 +418,6 @@ class Conv2dModel(Module):
             "expand": Sequential(
                 Conv2d(3, 2, 4, padding=4 // 2), Rearrange("batch c h w -> batch h w c")
             ),
-            "expand-flatten": Sequential(
-                Conv2d(3, 2, 4, padding=4 // 2),
-                Rearrange("batch c h w -> batch (h w c)"),
-            ),
             "reduce": Sequential(
                 Conv2d(3, 2, 4, padding=4 // 2),
                 AdaptiveAvgPool2d(1),
@@ -457,13 +447,11 @@ class Conv2dModel(Module):
             setting: The weight-sharing setting of the model.
 
         Raises:
-            ValueError: If ``setting`` is neither ``'expand'``, ``'expand-flatten'``,
-                nor ``'reduce'``.
+            ValueError: If ``setting`` is neither ``'expand'`` nor ``'reduce'``.
         """
-        if setting not in {"expand", "expand-flatten", "reduce"}:
+        if setting not in {"expand", "reduce"}:
             raise ValueError(
-                "Expected 'setting' to be 'expand', 'expand-flatten', or 'reduce', got "
-                f"{setting}."
+                f"Expected 'setting' to be 'expand' or 'reduce', got {setting}."
             )
         self._setting = setting
         self._model = self._models[setting]
