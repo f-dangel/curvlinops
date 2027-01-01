@@ -15,7 +15,13 @@ def test_JacobianLinearOperator(case):
     """
     model_func, _, params, data, batch_size_fn = change_dtype(case, float64)
 
-    J = JacobianLinearOperator(model_func, params, data, batch_size_fn=batch_size_fn)
+    J = JacobianLinearOperator(
+        model_func,
+        params,
+        data,
+        batch_size_fn=batch_size_fn,
+        check_deterministic=False,
+    )
     J_mat = functorch_jacobian(model_func, params, data, input_key="x").detach()
 
     compare_consecutive_matmats(J)
@@ -31,7 +37,11 @@ def test_TransposedJacobianLinearOperator(case):
     model_func, _, params, data, batch_size_fn = change_dtype(case, float64)
 
     JT = TransposedJacobianLinearOperator(
-        model_func, params, data, batch_size_fn=batch_size_fn
+        model_func,
+        params,
+        data,
+        batch_size_fn=batch_size_fn,
+        check_deterministic=False,
     )
     JT_mat = functorch_jacobian(model_func, params, data, input_key="x").detach().T
 

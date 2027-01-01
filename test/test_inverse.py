@@ -49,7 +49,12 @@ def test_CGInverseLinearOperator_damped_GGN(
         [p.shape for p in params.values()], dev, dt
     )
     GGN = GGNLinearOperator(
-        model_func, loss_func, params, data, batch_size_fn=batch_size_fn
+        model_func,
+        loss_func,
+        params,
+        data,
+        batch_size_fn=batch_size_fn,
+        check_deterministic=False,
     )
     damped_GGN_naive = GGN_naive + delta * eye_like(GGN_naive)
     inv_GGN_naive = inv(damped_GGN_naive)
@@ -64,8 +69,10 @@ def test_CGInverseLinearOperator_damped_GGN(
         GGN + damping, **cg_kwargs, preconditioner=preconditioner
     )
     compare_consecutive_matmats(inv_GGN)
-    # Need to use larger tolerances on GPU, despite float64
-    atol, rtol = (5e-8, 5e-5) if "cpu" in str(dev) else (5e-7, 5e-4)
+    # Need to use larger tolerances on GPU, despite float64, and with the
+    # preconditioner, whose solution is less accurate
+    tight = "cpu" in str(dev) and not precondition
+    atol, rtol = (5e-8, 5e-5) if tight else (5e-7, 5e-4)
     compare_matmat(inv_GGN, inv_GGN_naive, atol=atol, rtol=rtol)
 
 
@@ -75,7 +82,12 @@ def test_LSMRInverseLinearOperator_damped_GGN(inv_case, delta: float = 2e-2):
     ((dev, dt),) = {(p.device, p.dtype) for p in params.values()}
 
     GGN = GGNLinearOperator(
-        model_func, loss_func, params, data, batch_size_fn=batch_size_fn
+        model_func,
+        loss_func,
+        params,
+        data,
+        batch_size_fn=batch_size_fn,
+        check_deterministic=False,
     )
     damping = delta * IdentityLinearOperator(
         [p.shape for p in params.values()], dev, dt
@@ -114,16 +126,26 @@ def test_KFAC_EKFAC_preconditioners_for_CG_and_Neumann(delta: float = 0.0):
     inv_GGN_naive = inv(damped_GGN_naive)
     inv_GGN_naive_linop = TensorLinearOperator(inv_GGN_naive)
 
-    GGN = GGNLinearOperator(model, loss_func, params, data)
+    GGN = GGNLinearOperator(model, loss_func, params, data, check_deterministic=False)
     damping = delta * IdentityLinearOperator(
         [p.shape for n, p in params.items()], X.device, X.dtype
     )
 
     KFAC = KFACLinearOperator(
-        model, loss_func, params, data, fisher_type=FisherType.TYPE2
+        model,
+        loss_func,
+        params,
+        data,
+        fisher_type=FisherType.TYPE2,
+        check_deterministic=False,
     )
     EKFAC = EKFACLinearOperator(
-        model, loss_func, params, data, fisher_type=FisherType.TYPE2
+        model,
+        loss_func,
+        params,
+        data,
+        fisher_type=FisherType.TYPE2,
+        check_deterministic=False,
     )
     inv_KFAC = KFAC.inverse(damping=delta, use_exact_damping=True)
     inv_EKFAC = EKFAC.inverse(damping=delta)

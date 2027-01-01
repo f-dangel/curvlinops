@@ -51,7 +51,7 @@ loss_function = nn.MSELoss(reduction="mean").to(DEVICE)
 # Setting up a linear operator for the Hessian is straightforward.
 
 data = [(X, y)]
-H = HessianLinearOperator(model, loss_function, params, data)
+H = HessianLinearOperator(model, loss_function, params, data, check_deterministic=True)
 
 # %%
 #
@@ -170,7 +170,8 @@ assert allclose_report(HM_flat, HM_list_flattened)
 #
 # Setting up a linear operator for the Fisher/GGN is identical to the Hessian.
 
-GGN = GGNLinearOperator(model, loss_function, params, data)
+# The Hessian above already checked that model and data are deterministic
+GGN = GGNLinearOperator(model, loss_function, params, data, check_deterministic=False)
 
 # %%
 #

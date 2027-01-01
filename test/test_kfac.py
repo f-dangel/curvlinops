@@ -118,6 +118,7 @@ def test_kfac_type2(
         fisher_type=FisherType.TYPE2,
         separate_weight_and_bias=separate_weight_and_bias,
         backend=backend,
+        check_deterministic=False,
     )
     kfac_mat = kfac @ eye_like(kfac)
 
@@ -190,6 +191,7 @@ def test_kfac_type2_weight_sharing(
         kfac_approx=setting,  # choose KFAC approximation consistent with setting
         separate_weight_and_bias=separate_weight_and_bias,
         backend=backend,
+        check_deterministic=False,
     )
     kfac_mat = kfac @ eye_like(kfac)
 
@@ -251,6 +253,7 @@ def _test_weight_tying_type2(
             kfac_approx=KFACType.EXPAND,
             separate_weight_and_bias=separate_weight_and_bias,
             backend=backend,
+            check_deterministic=False,
         )
         linop_mat = linop @ eye_like(linop)
 
@@ -316,6 +319,7 @@ def test_kfac_type2_mixed_bias_weight_tying(
         kfac_approx=KFACType.EXPAND,
         separate_weight_and_bias=separate_weight_and_bias,
         backend="make_fx",
+        check_deterministic=False,
     )
     ggn = block_diagonal(
         GGNLinearOperator,
@@ -355,6 +359,7 @@ def test_kfac_type2_multi_module_conflicting_biases(reduction: str):
             fisher_type=FisherType.TYPE2,
             separate_weight_and_bias=False,
             backend="make_fx",
+            check_deterministic=False,
         )
 
 
@@ -393,6 +398,7 @@ def test_kfac_mc(
         fisher_type=FisherType.MC,
         mc_samples=MC_SAMPLES,
         backend=backend,
+        check_deterministic=False,
     )
     kfac_mat = kfac @ eye_like(kfac)
 
@@ -450,6 +456,7 @@ def test_kfac_mc_weight_sharing(
         mc_samples=MC_SAMPLES,
         kfac_approx=setting,  # choose KFAC approximation consistent with setting
         backend=backend,
+        check_deterministic=False,
     )
     kfac_mat = kfac @ eye_like(kfac)
 
@@ -487,6 +494,7 @@ def test_kfac_one_datum(
         batch_size_fn=batch_size_fn,
         fisher_type=FisherType.TYPE2,
         backend=backend,
+        check_deterministic=False,
     )
     kfac_mat = kfac @ eye_like(kfac)
 
@@ -525,6 +533,7 @@ def test_kfac_mc_one_datum(
         fisher_type=FisherType.MC,
         mc_samples=MC_SAMPLES,
         backend=backend,
+        check_deterministic=False,
     )
     kfac_mat = kfac @ eye_like(kfac)
 
@@ -569,6 +578,7 @@ def test_kfac_ef_one_datum(
         batch_size_fn=batch_size_fn,
         fisher_type=FisherType.EMPIRICAL,
         backend=backend,
+        check_deterministic=False,
     )
     kfac_mat = kfac @ eye_like(kfac)
 
@@ -648,7 +658,13 @@ def test_multi_dim_output(
     # KFAC for deep linear network with 4d input and output
     params = dict(model.named_parameters())
     kfac = KFACLinearOperator(
-        model, loss_func, params, data, fisher_type=fisher_type, backend=backend
+        model,
+        loss_func,
+        params,
+        data,
+        fisher_type=fisher_type,
+        backend=backend,
+        check_deterministic=False,
     )
     kfac_mat = kfac @ eye_like(kfac)
 
@@ -675,6 +691,7 @@ def test_multi_dim_output(
         data_flat,
         fisher_type=fisher_type,
         backend=backend,
+        check_deterministic=False,
     )
     kfac_flat_mat = kfac_flat @ eye_like(kfac_flat)
 
@@ -736,6 +753,7 @@ def test_expand_setting_scaling(
         data,
         fisher_type=fisher_type,
         backend=backend,
+        check_deterministic=False,
     )
     # FOOF does not scale the gradient covariances, even when using a mean reduction
     if fisher_type != FisherType.FORWARD_ONLY:
@@ -762,6 +780,7 @@ def test_expand_setting_scaling(
         data,
         fisher_type=fisher_type,
         backend=backend,
+        check_deterministic=False,
     )
     kfac_mean_mat = kfac_mean @ eye_like(kfac_mean)
 
@@ -861,6 +880,7 @@ def test_forward_only_fisher_type(
         batch_size_fn=batch_size_fn,
         fisher_type=FisherType.EMPIRICAL,
         backend=backend,
+        check_deterministic=False,
     )
     # Manually set all gradient covariances to the identity to simulate FOOF
     _, K, _ = foof_simulated
@@ -878,6 +898,7 @@ def test_forward_only_fisher_type(
         batch_size_fn=batch_size_fn,
         fisher_type=FisherType.FORWARD_ONLY,
         backend=backend,
+        check_deterministic=False,
     )
     foof_mat = foof @ eye_like(foof)
 
@@ -926,6 +947,7 @@ def test_forward_only_fisher_type_exact_case(
         batch_size_fn=batch_size_fn,
         fisher_type=FisherType.FORWARD_ONLY,
         backend=backend,
+        check_deterministic=False,
     )
     foof_mat = foof @ eye_like(foof)
 
@@ -1004,6 +1026,7 @@ def test_forward_only_fisher_type_exact_weight_sharing_case(
         fisher_type=FisherType.FORWARD_ONLY,
         kfac_approx=setting,  # choose KFAC approximation consistent with setting
         backend=backend,
+        check_deterministic=False,
     )
     foof_mat = foof @ eye_like(foof)
 
@@ -1043,7 +1066,7 @@ def _check_does_not_affect_grad(linop_cls):
     grads_before = [p.grad.clone() for p in params.values()]
 
     # create and compute the linear operator
-    _ = linop_cls(model, MSELoss(), params, [(X, y)])
+    _ = linop_cls(model, MSELoss(), params, [(X, y)], check_deterministic=False)
 
     # make sure gradients are unchanged
     for grad_before, p in zip(grads_before, params.values()):
@@ -1067,7 +1090,7 @@ def _check_torch_save_load(linop_cls: type, tmp_path: Path) -> None:
     params = dict(model.named_parameters())
     data = [(rand(4, 3), rand(4, 2))]
 
-    linop = linop_cls(model, MSELoss(), params, data)
+    linop = linop_cls(model, MSELoss(), params, data, check_deterministic=False)
     mat_before = linop @ eye_like(linop)
 
     path = tmp_path / "linop.pt"
@@ -1100,6 +1123,7 @@ def test_string_in_enum(fisher_type: str, kfac_approx: str):
         [(rand(2, 2), rand(2, 2))],
         fisher_type=fisher_type,
         kfac_approx=kfac_approx,
+        check_deterministic=False,
     )
 
 
@@ -1165,6 +1189,7 @@ def test_KFAC_inverse_damped_matmat(
         data,
         batch_size_fn=batch_size_fn,
         fisher_type=fisher_type,
+        check_deterministic=False,
     )
 
     # Invert KFAC linear operators
@@ -1254,6 +1279,7 @@ def test_KFAC_inverse_exactly_damped_matmat(
         params,
         data,
         batch_size_fn=batch_size_fn,
+        check_deterministic=False,
     )
 
     # Exact damped inverse: inv(KFAC + delta * I)
@@ -1325,7 +1351,7 @@ def _check_callable_model_func(linop_cls):
     data = [(rand(5, 4), regression_targets((5, 2)))]
 
     # Module-based hooks backend (reference)
-    module_kfac = linop_cls(model, loss_func, params, data)
+    module_kfac = linop_cls(model, loss_func, params, data, check_deterministic=False)
 
     # Callable-based: wrap the Module into a plain function
     params_dict = dict(model.named_parameters())
@@ -1333,7 +1359,14 @@ def _check_callable_model_func(linop_cls):
     def model_fn(params_dict, X):
         return functional_call(model, params_dict, (X,))
 
-    callable_kfac = linop_cls(model_fn, loss_func, params_dict, data, backend="make_fx")
+    callable_kfac = linop_cls(
+        model_fn,
+        loss_func,
+        params_dict,
+        data,
+        backend="make_fx",
+        check_deterministic=False,
+    )
 
     module_mat = module_kfac @ eye_like(module_kfac)
     callable_mat = callable_kfac @ eye_like(callable_kfac)
@@ -1344,7 +1377,12 @@ def _check_callable_model_func(linop_cls):
         n: rand_like(p, requires_grad=True) for n, p in params_dict.items()
     }
     different_kfac = linop_cls(
-        model_fn, loss_func, different_params, data, backend="make_fx"
+        model_fn,
+        loss_func,
+        different_params,
+        data,
+        backend="make_fx",
+        check_deterministic=False,
     )
     different_mat = different_kfac @ eye_like(different_kfac)
     assert not allclose_report(module_mat, different_mat)
@@ -1364,4 +1402,4 @@ def test_kfac_unsupported_layer_params():
     params = dict(model.named_parameters())
     params["bogus"] = rand(3)
     with raises(NotImplementedError, match="not in supported layers"):
-        KFACLinearOperator(model, loss_func, params, data)
+        KFACLinearOperator(model, loss_func, params, data, check_deterministic=False)
