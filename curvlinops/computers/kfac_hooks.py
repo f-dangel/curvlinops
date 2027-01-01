@@ -215,8 +215,18 @@ class HooksKFACComputer(_BaseKFACComputer):
         # loop over data set, computing the Kronecker factors
         self._generator = _seed_generator(self._generator, self.device, self._seed)
 
-        for X, y, _ in self._loop_over_data(desc="KFAC matrices"):
-            self._forward_and_backward(X, y)
+        # The hooks add to the Kronecker factors directly, to avoid a second copy.
+        # For running averages, we down-weight the previous batches, then the hooks
+        # add the current batch with its weight. The input covariance is always an
+        # average over the data, the gradient covariance only for mean reduction.
+        average_ggT = self._loss_func.reduction == "mean"
+        for X, y, weight in self._loop_over_data(desc="KFAC matrices"):
+            for aaT in input_covariances.values():
+                aaT.mul_(1 - weight)
+            for ggT in gradient_covariances.values() if average_ggT else []:
+                ggT.mul_(1 - weight)
+            self._input_covariance_weight = weight / self._batch_size_fn(X)
+            self._forward_and_backward(X, y, weight)
 
         # clean up
         for handle in hook_handles:
@@ -228,7 +238,9 @@ class HooksKFACComputer(_BaseKFACComputer):
 
         return input_covariances, gradient_covariances, mapping
 
-    def _forward_and_backward(self, X: Tensor | MutableMapping, y: Tensor):
+    def _forward_and_backward(
+        self, X: Tensor | MutableMapping, y: Tensor, weight: float
+    ):
         r"""Run the forward pass and the backward pass(es) required for KFAC.
 
         The hooks accumulate their quantities during these passes.
@@ -236,6 +248,7 @@ class HooksKFACComputer(_BaseKFACComputer):
         Args:
             X: The inputs :math:`\{\mathbf{x}_n\}_{n=1}^N`.
             y: The labels :math:`\{\mathbf{y}_n\}_{n=1}^N`.
+            weight: The batch's weight from :meth:`_loop_over_data`.
         """
         output = self._model_module(X)
         if self._output_check_fn is not None:
@@ -247,10 +260,10 @@ class HooksKFACComputer(_BaseKFACComputer):
 
         # With mean reduction, the vectors are scaled for the batch's average.
         # The hooks multiply each vector with itself and add the result to the
-        # average over all data, so each vector carries the square root of the
-        # batch's share of the data.
+        # running average, so each vector carries the square root of the batch's
+        # weight.
         if self._loss_func.reduction == "mean":
-            grad_outputs.mul_(sqrt(self._batch_size_fn(X) / self._N_data))
+            grad_outputs.mul_(sqrt(weight))
 
         # Backpropagate all vectors (0 for forward-only, 1 for empirical,
         # mc_samples for MC, and C (number of output features per datum) for TYPE2).
@@ -368,10 +381,8 @@ class HooksKFACComputer(_BaseKFACComputer):
             layer_hyperparams=layer_hyperparams,
             bias_pad=1 if has_joint_wb else None,
         )
-        scale = x.shape[1]
-        covariance = einsum(x, x, "batch shared i, batch shared j -> i j").div_(
-            self._N_data * scale
-        )
+        scale = self._input_covariance_weight / x.shape[1]
+        covariance = einsum(x, x, "batch shared i, batch shared j -> i j").mul_(scale)
         self._set_or_add_(input_covariances, tuple(group.values()), covariance)
 
     @classmethod

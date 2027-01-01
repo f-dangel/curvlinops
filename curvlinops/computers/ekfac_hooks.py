@@ -327,8 +327,13 @@ class HooksEKFACComputer(_EKFACMixin, HooksKFACComputer):
         self._generator = _seed_generator(self._generator, self.device, self._seed)
 
         # loop over data set, computing the corrected eigenvalues
-        for X, y, _ in self._loop_over_data(desc="Eigenvalue correction"):
-            self._forward_and_backward(X, y)
+        # As for the Kronecker factors: down-weight the previous batches for the
+        # running average, then the hooks add the current batch with its weight
+        average = self._loss_func.reduction == "mean"
+        for X, y, weight in self._loop_over_data(desc="Eigenvalue correction"):
+            for eigenvalues in corrected_eigenvalues.values() if average else []:
+                eigenvalues.mul_(1 - weight)
+            self._forward_and_backward(X, y, weight)
 
         # clean up
         for handle in hook_handles:
