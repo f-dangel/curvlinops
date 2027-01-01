@@ -100,6 +100,11 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Fixed/Removed
 
+- **Backward-incompatible:** Require Python 3.12 or newer. The last release for
+  Python 3.10 and 3.11 is 3.0.1. Python 3.10 has reached its end of life, and
+  PyTorch supports it only up to version 2.14
+  ([PR](https://github.com/f-dangel/curvlinops/pull/322))
+
 - **Backward-incompatible:** Migrate `params` from `list[Parameter]` to
   `dict[str, Tensor]` across all operators. Pass
   ``dict(model.named_parameters())`` instead of ``list(model.parameters())``.
@@ -134,6 +139,18 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
   ([PR](https://github.com/f-dangel/curvlinops/pull/316))
 
 ### Internal
+
+- The tests run about 3.5 times faster on GitHub, and each CI job and the
+  documentation build save more than a minute of installation
+  ([PR](https://github.com/f-dangel/curvlinops/pull/322)):
+  - `make test` uses 4 workers (`pytest-xdist`) and measures coverage with
+    `sys.monitoring`. Re-install the test dependencies (`make install-test`)
+    to get `pytest-xdist`
+  - CI and the documentation build install PyTorch without the GPU libraries,
+    using `uv`
+  - CI runs once per commit of a pull request instead of twice, and a new
+    commit cancels the jobs of the previous one. A branch other than `main` is
+    only tested once it has a pull request
 
 - Skip the `torch.compile` measurements of the benchmark tutorial when building
   the documentation on Read the Docs, to stay below its build time limit
