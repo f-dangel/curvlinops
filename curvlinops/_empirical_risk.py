@@ -46,13 +46,12 @@ class _EmpiricalRiskMixin:
         model_func: Module
         | Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
         loss_func: Callable[[Tensor, Tensor], Tensor] | None,
-        params: dict[str, Tensor],
-        data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
-        check_deterministic: bool | None = None,
     ):
-        """Set up the shared state for empirical risk computation.
+        """Set up what is fixed for a model: its function, the loss, and options.
+
+        Parameter values and data are set with :meth:`_set_params_and_data`.
 
         Args:
             model_func: The neural network's forward pass, defining the functional
@@ -62,26 +61,10 @@ class _EmpiricalRiskMixin:
             loss_func: Loss function criterion. Maps predictions and mini-batch labels
                 to a scalar value. ``None`` means the represented quantity is independent
                 of the loss function.
-            params: The parameter values at which the matrix is evaluated.
-                A dictionary mapping parameter names to tensors (use
-                ``dict(model.named_parameters())``).
-            data: Source from which mini-batches can be drawn, for instance a list of
-                mini-batches ``[(X, y), ...]`` or a torch ``DataLoader``. The result
-                is that of one batch containing all data. Hence, all batches must have
-                the same number of target entries per data point, for instance the
-                same sequence length.
             progressbar: Show a progressbar during computation.
                 Default: ``False``.
             batch_size_fn: Function that computes the batch size from input data. If
                 ``None``, defaults to ``X.shape[0]``.
-            check_deterministic: Probe that model and data are deterministic, i.e.
-                that the data does not use ``drop_last`` or data augmentation. Also, the
-                model's forward pass could depend on the order in which mini-batches
-                are presented (BatchNorm, Dropout). This safeguard makes additional
-                passes over the data. If ``None`` (default), the check runs and a
-                warning points out its cost. Pass ``True`` to run it without the
-                warning, or ``False`` to skip it once you have verified that your
-                model and data are deterministic.
 
         Raises:
             ValueError: If ``model_func`` is neither an ``nn.Module`` nor a callable.
@@ -101,7 +84,6 @@ class _EmpiricalRiskMixin:
         self._batch_size_fn = (
             (lambda X: X.shape[0]) if batch_size_fn is None else batch_size_fn
         )
-        self._set_params_and_data(params, data, check_deterministic)
 
     def _set_params_and_data(
         self,
@@ -116,9 +98,21 @@ class _EmpiricalRiskMixin:
 
         Args:
             params: The parameter values at which the matrix is evaluated.
-            data: Source from which mini-batches can be drawn.
-            check_deterministic: Whether to probe that model and data are
-                deterministic, see the constructor.
+                A dictionary mapping parameter names to tensors (use
+                ``dict(model.named_parameters())``).
+            data: Source from which mini-batches can be drawn, for instance a list of
+                mini-batches ``[(X, y), ...]`` or a torch ``DataLoader``. The result
+                is that of one batch containing all data. Hence, all batches must have
+                the same number of target entries per data point, for instance the
+                same sequence length.
+            check_deterministic: Probe that model and data are deterministic, i.e.
+                that the data does not use ``drop_last`` or data augmentation. Also, the
+                model's forward pass could depend on the order in which mini-batches
+                are presented (BatchNorm, Dropout). This safeguard makes additional
+                passes over the data. If ``None``, the check runs and a warning points
+                out its cost. Pass ``True`` to run it without the warning, or ``False``
+                to skip it once you have verified that your model and data are
+                deterministic.
 
         Raises:
             TypeError: If ``params`` is not a ``dict``.

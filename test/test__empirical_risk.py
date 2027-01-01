@@ -13,6 +13,19 @@ from curvlinops._empirical_risk import _EmpiricalRiskMixin
 class _DummyMixin(_EmpiricalRiskMixin):
     """Minimal subclass for testing _EmpiricalRiskMixin validation."""
 
+    def __init__(self, model_func, loss_func, params, data, check_deterministic=None):
+        """Set parameters and data at creation, like the linear operators do.
+
+        Args:
+            model_func: The neural network's forward pass.
+            loss_func: The loss function.
+            params: The parameter values.
+            data: The mini-batches.
+            check_deterministic: Whether to run the determinism check.
+        """
+        super().__init__(model_func, loss_func)
+        self._set_params_and_data(params, data, check_deterministic)
+
 
 @mark.parametrize(
     "cls",
