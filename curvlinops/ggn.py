@@ -249,7 +249,7 @@ class GGNLinearOperator(CurvatureLinearOperator):
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
-        check_deterministic: bool = True,
+        check_deterministic: bool | None = None,
         batch_size_fn: Callable[[MutableMapping], int] | None = None,
         mc_samples: int = 0,
         seed: int = 2147483647,
@@ -281,8 +281,11 @@ class GGNLinearOperator(CurvatureLinearOperator):
             check_deterministic: Probe that model and data are deterministic, i.e.
                 that the data does not use `drop_last` or data augmentation. Also, the
                 model's forward pass could depend on the order in which mini-batches
-                are presented (BatchNorm, Dropout). Default: ``True``. This is a
-                safeguard, only turn it off if you know what you are doing.
+                are presented (BatchNorm, Dropout). This safeguard makes additional
+                passes over the data. If ``None`` (default), the check runs and a
+                warning points out its cost. Pass ``True`` to run it without the
+                warning, or ``False`` to skip it once you have verified that your
+                model and data are deterministic.
             batch_size_fn: If the ``X``'s in ``data`` are not ``torch.Tensor``, this
                 needs to be specified. The intended behavior is to consume the first
                 entry of the iterates from ``data`` and return their batch size.

@@ -55,7 +55,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
-        check_deterministic: bool = True,
+        check_deterministic: bool | None = None,
         seed: int = 2_147_483_647,
         fisher_type: str = FisherType.MC,
         mc_samples: int = 1,
@@ -90,7 +90,11 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             progressbar: Whether to show a progress bar when computing the Kronecker
                 factors. Defaults to ``False``.
             check_deterministic: Whether to check that the data and model are
-                deterministic. Defaults to ``True``.
+                deterministic, which makes additional passes over the data. If
+                ``None`` (default), the check runs and a warning points out its
+                cost. Pass ``True`` to run it without the warning, or ``False``
+                to skip it once you have verified that your model and data are
+                deterministic.
             seed: The seed for the random number generator used to draw labels
                 from the model's predictive distribution. Defaults to ``2147483647``.
             fisher_type: The type of Fisher/GGN to approximate.
@@ -197,7 +201,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         if num_loss_terms % batch_size != 0:
             raise ValueError(
                 "The number of loss terms must be divisible by the batch size; "
-                f"num_loss_terms={num_loss_terms}, batch_size={batch_size}."
+                f"{num_loss_terms=}, {batch_size=}."
             )
         num_per_example_loss_terms = num_loss_terms // batch_size
 

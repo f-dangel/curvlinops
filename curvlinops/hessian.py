@@ -108,7 +108,9 @@ class HessianLinearOperator(CurvatureLinearOperator):
         >>> data = list(zip(X.split(num_batches), y.split(num_batches)))
         >>>
         >>> # Create Hessian linear operator
-        >>> H_op = HessianLinearOperator(model, loss_func, params, data)
+        >>> H_op = HessianLinearOperator(
+        ...     model, loss_func, params, data, check_deterministic=True
+        ... )
         >>>
         >>> # Compare with the known Hessian matrix 2 I ⊗ Xᵀ X
         >>> H_mat = 2 * kron(eye(D_out), X.T @ X)

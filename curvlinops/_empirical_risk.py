@@ -1,6 +1,8 @@
 """Mixin for classes that iterate over data to compute empirical risk quantities."""
 
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
+from os import path, sep
+from warnings import warn
 
 from torch import Tensor, device, dtype, tensor, zeros_like
 from torch.autograd import grad
@@ -14,6 +16,14 @@ from curvlinops.utils import (
     _infer_dtype,
     allclose_report,
     make_functional_call,
+)
+
+#: Shown when the determinism check runs because ``check_deterministic`` was not set.
+_CHECK_DETERMINISTIC_WARNING = (
+    "Running the determinism check, which makes additional passes over the data. "
+    "Pass check_deterministic=True to keep the check and silence this warning, or "
+    "check_deterministic=False to skip the check once you have verified that your "
+    "model and data are deterministic."
 )
 
 
@@ -38,7 +48,7 @@ class _EmpiricalRiskMixin:
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
-        check_deterministic: bool = True,
+        check_deterministic: bool | None = None,
     ):
         """Set up the shared state for empirical risk computation.
 
@@ -68,8 +78,11 @@ class _EmpiricalRiskMixin:
             check_deterministic: Probe that model and data are deterministic, i.e.
                 that the data does not use ``drop_last`` or data augmentation. Also, the
                 model's forward pass could depend on the order in which mini-batches
-                are presented (BatchNorm, Dropout). Default: ``True``. This is a
-                safeguard, only turn it off if you know what you are doing.
+                are presented (BatchNorm, Dropout). This safeguard makes additional
+                passes over the data. If ``None`` (default), the check runs and a
+                warning points out its cost. Pass ``True`` to run it without the
+                warning, or ``False`` to skip it once you have verified that your
+                model and data are deterministic.
 
         Raises:
             TypeError: If ``params`` is not a ``dict``.
@@ -104,8 +117,29 @@ class _EmpiricalRiskMixin:
             (lambda X: X.shape[0]) if batch_size_fn is None else batch_size_fn
         )
 
-        if check_deterministic:
+        if self._resolve_check_deterministic(check_deterministic):
             self._check_deterministic()
+
+    @staticmethod
+    def _resolve_check_deterministic(check_deterministic: bool | None) -> bool:
+        """Decide whether to run the determinism check, warning if it was not set.
+
+        Args:
+            check_deterministic: The user's choice. ``None`` means it was not set.
+
+        Returns:
+            Whether to run the determinism check. ``None`` runs it and warns.
+        """
+        if check_deterministic is None:
+            # Point the warning at the user's code, not at a line in curvlinops.
+            # Python then shows it once per place that creates the object.
+            warn(
+                _CHECK_DETERMINISTIC_WARNING,
+                UserWarning,
+                skip_file_prefixes=(path.dirname(__file__) + sep,),
+            )
+            return True
+        return check_deterministic
 
     def _check_deterministic(self, rtol: float = 5e-5, atol: float = 1e-6):
         """Check that the data and model are deterministic.

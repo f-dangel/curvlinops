@@ -146,6 +146,7 @@ per_task_fishers = {
             loss_function,
             {n: p for n, p in model.named_parameters() if p.requires_grad},
             data_loader,
+            check_deterministic=True,
         )
         for model, loss_function, data_loader in zip(
             models, loss_functions, data_loaders
@@ -157,6 +158,8 @@ per_task_fishers = {
             loss_function,
             {n: p for n, p in model.named_parameters() if p.requires_grad},
             data_loader,
+            # the diagonal GGNs above already checked models and data
+            check_deterministic=False,
         )
         for model, loss_function, data_loader in zip(
             models, loss_functions, data_loaders

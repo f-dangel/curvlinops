@@ -147,7 +147,7 @@ class JacobianLinearOperator(CurvatureLinearOperator):
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
-        check_deterministic: bool = True,
+        check_deterministic: bool | None = None,
         num_data: int | None = None,
         batch_size_fn: Callable[[Tensor | MutableMapping], int] | None = None,
     ):
@@ -178,7 +178,12 @@ class JacobianLinearOperator(CurvatureLinearOperator):
                 dictionary mapping parameter names to tensors.
             data: Iterable of batched input-target pairs.
             progressbar: Show progress bar.
-            check_deterministic: Check if model and data are deterministic.
+            check_deterministic: Whether to check that the data and model are
+                deterministic, which makes additional passes over the data. If
+                ``None`` (default), the check runs and a warning points out its
+                cost. Pass ``True`` to run it without the warning, or ``False``
+                to skip it once you have verified that your model and data are
+                deterministic.
             num_data: Number of data points, which determines the linear operator's
                 shape. If ``None``, it is inferred from the data at the cost of one
                 traversal through the data loader.
@@ -267,7 +272,7 @@ class TransposedJacobianLinearOperator(CurvatureLinearOperator):
         params: dict[str, Tensor],
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
-        check_deterministic: bool = True,
+        check_deterministic: bool | None = None,
         num_data: int | None = None,
         batch_size_fn: Callable[[Tensor | MutableMapping], int] | None = None,
     ):
@@ -298,7 +303,12 @@ class TransposedJacobianLinearOperator(CurvatureLinearOperator):
                 dictionary mapping parameter names to tensors.
             data: Iterable of batched input-target pairs.
             progressbar: Show progress bar.
-            check_deterministic: Check if model and data are deterministic.
+            check_deterministic: Whether to check that the data and model are
+                deterministic, which makes additional passes over the data. If
+                ``None`` (default), the check runs and a warning points out its
+                cost. Pass ``True`` to run it without the warning, or ``False``
+                to skip it once you have verified that your model and data are
+                deterministic.
             num_data: Number of data points, which determines the linear operator's
                 shape. If ``None``, it is inferred from the data at the cost of one
                 traversal through the data loader.
