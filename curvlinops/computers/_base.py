@@ -182,48 +182,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             batch_size_fn=batch_size_fn,
         )
 
-    def _get_num_per_example_loss_terms(
-        self, X: Tensor | MutableMapping, y: Tensor, previous: int | None
-    ) -> int:
-        """Read the number of per-example loss terms from a batch.
-
-        For instance, the number of per-example loss terms is the number of tokens
-        in a sequence.
-
-        Args:
-            X: Input to the DNN.
-            y: Ground truth.
-            previous: The previous batch's number of per-example loss terms, or
-                ``None`` for the first batch.
-
-        Returns:
-            The batch's number of per-example loss terms.
-
-        Raises:
-            ValueError: If the batch's number of loss terms is not divisible by its
-                batch size, or if its number of per-example loss terms differs from
-                that of a previous batch.
-        """
-        batch_size = self._batch_size_fn(X)
-        num_loss_terms = (
-            y.numel()
-            if isinstance(self._loss_func, CrossEntropyLoss)
-            else y.shape[:-1].numel()
-        )
-        if num_loss_terms % batch_size != 0:
-            raise ValueError(
-                "The number of loss terms must be divisible by the batch size; "
-                f"{num_loss_terms=}, {batch_size=}."
-            )
-        num_per_example_loss_terms = num_loss_terms // batch_size
-
-        if previous is not None and previous != num_per_example_loss_terms:
-            raise ValueError(
-                "The number of per-example loss terms must be the same in all "
-                f"batches. Got {num_per_example_loss_terms} after {previous}."
-            )
-        return num_per_example_loss_terms
-
     def compute(
         self,
     ) -> tuple[

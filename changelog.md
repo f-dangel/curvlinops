@@ -25,6 +25,12 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Added/New
 
+- **Backward-incompatible:** All linear operators raise an error if the batches
+  differ in their number of target entries per data point, for instance in
+  their sequence length. The result is defined as that of one batch containing
+  all data, and such batches cannot be stacked. Before, only (E)KFAC checked this
+  ([PR](https://github.com/f-dangel/curvlinops/pull/327))
+
 - Linear operators warn if `check_deterministic` is not passed, because the
   determinism check makes additional passes over the data. The check still
   runs by default. Pass `check_deterministic=True` to keep it without the

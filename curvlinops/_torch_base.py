@@ -864,7 +864,9 @@ class CurvatureLinearOperator(_EmpiricalRiskMixin, PyTorchLinearOperator):
                 could be a ``dict`` or ``UserDict``; this is useful for custom models.
                 In this case, you must (i) specify the ``batch_size_fn`` argument, and
                 (ii) take care of preprocessing like ``X.to(device)`` inside of your
-                ``model.forward()`` function.
+                ``model.forward()`` function. The result is that of one batch
+                containing all data. Hence, all batches must have the same number of
+                target entries per data point, for instance the same sequence length.
             progressbar: Show a progressbar during matrix-multiplication.
                 Default: ``False``.
             check_deterministic: Probe that model and data are deterministic, i.e.
