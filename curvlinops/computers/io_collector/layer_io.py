@@ -68,12 +68,8 @@ class LayerIO:
         separate_weight_and_bias: bool = True,
     ):
         """Bootstrap shape-independent metadata and trace the ``io_fn``."""
-        self._model_func = model_func
-        self._loss_func = loss_func
         self.fisher_type = fisher_type
-        self._mc_samples = mc_samples
         self.kfac_approx = kfac_approx
-        self._separate_weight_and_bias = separate_weight_and_bias
 
         self._grad_outputs_computer = _BaseKFACComputer._set_up_grad_outputs_computer(
             loss_func, fisher_type, mc_samples

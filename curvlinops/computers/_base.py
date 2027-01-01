@@ -264,20 +264,11 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             dictionary: The dictionary to update.
             key: The key to update.
             value: The value to add.
-
-        Raises:
-            ValueError: If the types of the value and the dictionary entry are
-                incompatible.
         """
-        if key not in dictionary:
-            dictionary[key] = value
-        elif isinstance(dictionary[key], Tensor) and isinstance(value, Tensor):
+        if key in dictionary:
             dictionary[key].add_(value)
         else:
-            raise ValueError(
-                "Incompatible types for addition: dictionary value of type "
-                f"{type(dictionary[key])} and value to be added of type {type(value)}."
-            )
+            dictionary[key] = value
 
 
 class _EKFACMixin:
@@ -292,30 +283,6 @@ class _EKFACMixin:
         FisherType.MC,
         FisherType.EMPIRICAL,
     )
-
-    def compute(
-        self,
-    ) -> tuple[
-        dict[ParamGroupKey, Tensor],
-        dict[ParamGroupKey, Tensor],
-        dict[ParamGroupKey, Tensor],
-        list[ParamGroup],
-    ]:
-        """Compute eigenvalue-corrected Kronecker factors.
-
-        Must be overridden by subclasses.
-
-        Returns:
-            Tuple of ``(input_covariance_eigenvectors, gradient_covariance_eigenvectors,
-            corrected_eigenvalues, mapping)`` where the first two are dictionaries
-            mapping parameter group keys (``tuple[str, ...]``) to eigenvector
-            matrices, the third maps group keys to eigenvalue corrections, and
-            ``mapping`` is a list of parameter groups.
-
-        Raises:
-            NotImplementedError: Always, unless overridden by a subclass.
-        """
-        raise NotImplementedError
 
     @staticmethod
     def _eigenvectors_(
