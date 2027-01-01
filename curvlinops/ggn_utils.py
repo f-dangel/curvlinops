@@ -280,7 +280,8 @@ def make_grad_output_fn(
 
     For ``TYPE2``, returns the columns of the loss Hessian's matrix square root.
     For ``MC``, returns Monte-Carlo sampled gradient vectors.
-    For ``EMPIRICAL``, returns the gradient of the loss w.r.t. the output.
+    For ``EMPIRICAL``, returns the gradient of the datum's loss, summed over its
+    loss terms (e.g. sequence positions), w.r.t. the output.
     For ``FORWARD_ONLY``, returns an empty tensor (no backward passes needed).
 
     Note:
@@ -317,31 +318,28 @@ def make_grad_output_fn(
         functional_loss_func = partial(make_functional_call(loss_func), {})
 
         def _scaled_datum_loss(prediction: Tensor, target: Tensor) -> Tensor:
-            """Compute a scaled loss for one sample, adjusting for mean reduction.
+            """Compute a scaled loss for one datum, adjusting for mean reduction.
 
-            For ``MSELoss`` and ``BCEWithLogitsLoss`` with ``reduction='mean'``,
-            the loss averages over both batch and output dimensions. Since we
-            operate on a single datum (no batch), the output-dimension averaging
-            produces an extra ``1/C`` factor. We want only ``1/sqrt(C)`` so that
-            the gradient outer product gives the correct contribution to the
-            empirical Fisher.
+            With ``reduction='mean'``, the loss of a single datum (no batch)
+            averages over the datum's loss terms: its sequence positions for
+            ``CrossEntropyLoss``, all its output entries for ``MSELoss`` and
+            ``BCEWithLogitsLoss``. This scales the gradient by ``1/num_terms``.
+            We want only ``1/sqrt(num_terms)`` so that the gradient outer
+            product gives the correct contribution to the empirical Fisher.
 
             Args:
-                prediction: Model prediction for one sample, without batch dim.
-                target: Target for one sample, without batch dim.
+                prediction: Model prediction for one datum, without batch dim.
+                    Has shape ``[C, *D]`` for ``CrossEntropyLoss``, and ``[*D]``
+                    for ``MSELoss`` and ``BCEWithLogitsLoss``.
+                target: Target for one datum, without batch dim.
 
             Returns:
-                Scaled loss for one sample.
+                Scaled loss for one datum, summed over its loss terms.
             """
-            (C,) = prediction.shape
-            scale = (
-                sqrt(C)
-                if (
-                    isinstance(loss_func, (BCEWithLogitsLoss, MSELoss))
-                    and loss_func.reduction == "mean"
-                )
-                else 1.0
-            )
+            num_terms = prediction.numel()
+            if isinstance(loss_func, CrossEntropyLoss):
+                num_terms /= prediction.shape[0]
+            scale = sqrt(num_terms) if loss_func.reduction == "mean" else 1.0
             return scale * functional_loss_func(
                 prediction.unsqueeze(0), target.unsqueeze(0)
             )

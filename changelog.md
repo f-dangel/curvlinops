@@ -164,6 +164,10 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Internal
 
+- KFAC and EKFAC create the backpropagated vector of `FisherType.EMPIRICAL`
+  per data point, like for the other Fisher types, instead of per loss term
+  ([PR](https://github.com/f-dangel/curvlinops/pull/334))
+
 - KFAC and EKFAC accumulate batches with the weight from the data loop:
   - hooks backend ([PR](https://github.com/f-dangel/curvlinops/pull/330))
   - `make_fx` backend ([PR](https://github.com/f-dangel/curvlinops/pull/329))

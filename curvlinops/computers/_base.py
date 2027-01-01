@@ -221,38 +221,18 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         """
         grad_output_fn = make_grad_output_fn(loss_func, fisher_type, mc_samples)
         randomness = "different" if fisher_type == FisherType.MC else "same"
-        per_term = vmap(
+        per_datum = vmap(
             grad_output_fn, in_dims=(0, 0, None), out_dims=1, randomness=randomness
         )
-        # The empirical Fisher's vectors are only implemented for vector-valued
-        # predictions, so it treats every loss term like a data point
-        flatten = fisher_type == FisherType.EMPIRICAL
-        # ``CrossEntropyLoss`` expects the class axis second, other losses last
-        class_second = isinstance(loss_func, CrossEntropyLoss)
 
         def grad_outputs_computer(
             output: Tensor, y: Tensor, generator: Generator | None
         ) -> Tensor:
             # Detach: we only need values for the backpropagated vectors
-            output = output.detach()
-            if not flatten:
-                terms, y_terms = output, y
-            elif class_second:
-                # einops: "batch c ... -> (batch ...) c" and "batch ... -> (batch ...)"
-                terms, y_terms = output.movedim(1, -1).flatten(0, -2), y.flatten()
-            else:
-                # einops: "batch ... c -> (batch ...) c" and same for y
-                terms, y_terms = output.flatten(0, -2), y.flatten(0, -2)
-
-            grad_outputs = per_term(terms, y_terms, generator)
+            grad_outputs = per_datum(output.detach(), y, generator)
             if loss_func.reduction == "mean":
-                grad_outputs = grad_outputs / sqrt(terms.shape[0])
-
-            # Undo the rearrangement: the vectors have the output's shape
-            if flatten and class_second:
-                shape = (output.shape[0], *output.shape[2:])
-                return grad_outputs.unflatten(1, shape).movedim(-1, 2)
-            return grad_outputs.reshape(grad_outputs.shape[0], *output.shape)
+                grad_outputs = grad_outputs / sqrt(output.shape[0])
+            return grad_outputs
 
         return grad_outputs_computer
 
