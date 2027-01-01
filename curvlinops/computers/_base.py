@@ -6,11 +6,9 @@ FX graph tracing).
 """
 
 from collections.abc import Callable, Iterable, MutableMapping
-from math import sqrt
 from typing import Any
 
 from torch import Generator, Tensor, eye
-from torch.func import vmap
 from torch.linalg import eigh
 from torch.nn import (
     BCEWithLogitsLoss,
@@ -22,7 +20,7 @@ from torch.nn import (
 )
 
 from curvlinops._empirical_risk import _EmpiricalRiskMixin
-from curvlinops.ggn_utils import make_grad_output_fn
+from curvlinops.ggn_utils import make_batch_grad_output_fn
 from curvlinops.kfac_utils import FisherType, KFACType
 
 # Type alias for a parameter group: maps roles ("W", "b") to full param names
@@ -158,7 +156,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         self._kfac_approx = kfac_approx
 
         # Function (prediction_batch, label_batch) -> grad_outputs for backpropagation
-        self._grad_outputs_computer = self._set_up_grad_outputs_computer(
+        self._grad_outputs_computer = make_batch_grad_output_fn(
             loss_func, fisher_type, mc_samples
         )
 
@@ -189,44 +187,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             NotImplementedError: Always, unless overridden by a subclass.
         """
         raise NotImplementedError
-
-    @staticmethod
-    def _set_up_grad_outputs_computer(
-        loss_func: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
-        fisher_type: FisherType,
-        mc_samples: int,
-    ) -> Callable[[Tensor, Tensor, Generator | None], Tensor]:
-        """Set up the function that computes network output gradients for KFAC.
-
-        Args:
-            loss_func: The loss function.
-            fisher_type: The Fisher type.
-            mc_samples: Number of MC samples (used when ``fisher_type`` is ``MC``).
-
-        Returns:
-            A function ``(output, y, generator) -> grad_outputs`` that computes the
-            vectors to be backpropagated from the network's output, with shape
-            ``[num_vectors, *output.shape]``. For a loss with mean reduction, they
-            are scaled for the average over the batch: each vector carries
-            ``1 / sqrt(num_terms)`` with ``num_terms`` the batch's number of loss
-            terms.
-        """
-        grad_output_fn = make_grad_output_fn(loss_func, fisher_type, mc_samples)
-        randomness = "different" if fisher_type == FisherType.MC else "same"
-        per_datum = vmap(
-            grad_output_fn, in_dims=(0, 0, None), out_dims=1, randomness=randomness
-        )
-
-        def grad_outputs_computer(
-            output: Tensor, y: Tensor, generator: Generator | None
-        ) -> Tensor:
-            # Detach: we only need values for the backpropagated vectors
-            grad_outputs = per_datum(output.detach(), y, generator)
-            if loss_func.reduction == "mean":
-                grad_outputs = grad_outputs / sqrt(output.shape[0])
-            return grad_outputs
-
-        return grad_outputs_computer
 
     def _set_gradient_covariances_to_identity(
         self,

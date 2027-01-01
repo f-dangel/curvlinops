@@ -10,12 +10,13 @@ from einops import einsum
 from torch import Tensor, autograd
 
 from curvlinops._checks import _register_userdict_as_pytree
-from curvlinops.computers._base import ParamGroup, ParamGroupKey, _BaseKFACComputer
+from curvlinops.computers._base import ParamGroup, ParamGroupKey
 from curvlinops.computers.io_collector.collector import with_kfac_io
 from curvlinops.computers.io_collector.groups import (
     _build_param_groups_from_io,
     make_group_gatherers,
 )
+from curvlinops.ggn_utils import make_batch_grad_output_fn
 from curvlinops.kfac_utils import FisherType, KFACType
 from curvlinops.utils import _enable_requires_grad
 
@@ -71,7 +72,7 @@ class LayerIO:
         self.fisher_type = fisher_type
         self.kfac_approx = kfac_approx
 
-        self._grad_outputs_computer = _BaseKFACComputer._set_up_grad_outputs_computer(
+        self._grad_outputs_computer = make_batch_grad_output_fn(
             loss_func, fisher_type, mc_samples
         )
 

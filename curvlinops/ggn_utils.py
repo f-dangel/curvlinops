@@ -372,3 +372,41 @@ def make_grad_output_fn(
             return _empirical_grad(output, target).unsqueeze(0)
 
     return grad_output_fn
+
+
+def make_batch_grad_output_fn(
+    loss_func: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
+    fisher_type: FisherType,
+    mc_samples: int,
+) -> Callable[[Tensor, Tensor, Generator | None], Tensor]:
+    """Create a function computing gradient output vectors for a batch.
+
+    Args:
+        loss_func: The loss function.
+        fisher_type: The Fisher type.
+        mc_samples: Number of MC samples (used when ``fisher_type`` is ``MC``).
+
+    Returns:
+        A function ``(output, y, generator) -> grad_outputs`` that computes the
+        vectors to be backpropagated from the network's output, with shape
+        ``[num_vectors, *output.shape]``. For a loss with mean reduction, they
+        are scaled for the average over the batch: each vector carries
+        ``1 / sqrt(num_terms)`` with ``num_terms`` the batch's number of loss
+        terms.
+    """
+    grad_output_fn = make_grad_output_fn(loss_func, fisher_type, mc_samples)
+    randomness = "different" if fisher_type == FisherType.MC else "same"
+    per_datum = vmap(
+        grad_output_fn, in_dims=(0, 0, None), out_dims=1, randomness=randomness
+    )
+
+    def batch_grad_output_fn(
+        output: Tensor, y: Tensor, generator: Generator | None
+    ) -> Tensor:
+        # Detach: we only need values for the backpropagated vectors
+        grad_outputs = per_datum(output.detach(), y, generator)
+        if loss_func.reduction == "mean":
+            grad_outputs = grad_outputs / sqrt(output.shape[0])
+        return grad_outputs
+
+    return batch_grad_output_fn
