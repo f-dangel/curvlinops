@@ -4,15 +4,13 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from einops import einsum
-from einops.layers.torch import Rearrange
-from pytest import mark, raises
+from pytest import mark
 from torch import Tensor, device, float64, manual_seed, rand
 from torch.linalg import eigh, inv
 from torch.nn import (
     BCEWithLogitsLoss,
     Conv2d,
     CrossEntropyLoss,
-    Linear,
     Module,
     MSELoss,
     ReLU,
@@ -203,14 +201,20 @@ def test_ekfac_type2_weight_tying(
 
 @mark.parametrize("reduction", ["mean", "sum"])
 @mark.parametrize("backend", BACKENDS, ids=BACKENDS_IDS)
-def test_ekfac_type2_multi_dim_output(backend: str, reduction: str):
-    """Compare type-2 EKFAC's eigenvalues with the exact GGN along its eigenvectors.
+@mark.parametrize(
+    "fisher_type", [FisherType.TYPE2, FisherType.EMPIRICAL], ids=["type2", "empirical"]
+)
+def test_ekfac_multi_dim_output(fisher_type: FisherType, backend: str, reduction: str):
+    """Compare EKFAC's eigenvalues with the exact matrix along its eigenvectors.
 
     The model predicts one class per pixel, and each prediction depends on
     neighboring pixels. EKFAC is not exact here, but each of its eigenvalues must
-    equal the GGN's curvature along the matching eigenvector.
+    equal the exact matrix's curvature along the matching eigenvector. The exact
+    matrix is the GGN for the type-2 Fisher. For the empirical Fisher, it is
+    ``EFLinearOperator``, which uses one gradient per image, summed over its pixels.
 
     Args:
+        fisher_type: The Fisher type that EKFAC approximates.
         backend: The backend to use for computing Kronecker factors.
         reduction: Loss reduction mode.
     """
@@ -227,19 +231,23 @@ def test_ekfac_type2_multi_dim_output(backend: str, reduction: str):
         for y in [classification_targets((batch_size, 3, 3), num_classes)]
     ]
 
-    ggn = GGNLinearOperator(model, loss_func, params, data, check_deterministic=False)
+    exact_cls = {
+        FisherType.TYPE2: GGNLinearOperator,
+        FisherType.EMPIRICAL: EFLinearOperator,
+    }[fisher_type]
+    exact = exact_cls(model, loss_func, params, data, check_deterministic=False)
     ekfac = EKFACLinearOperator(
         model,
         loss_func,
         params,
         data,
-        fisher_type=FisherType.TYPE2,
+        fisher_type=fisher_type,
         backend=backend,
         check_deterministic=False,
     )
     eigenvalues, eigenvectors = eigh(ekfac @ eye_like(ekfac))
-    ggn_curvature = einsum(eigenvectors, ggn @ eigenvectors, "row i, row i -> i")
-    assert allclose_report(eigenvalues, ggn_curvature)
+    exact_curvature = einsum(eigenvectors, exact @ eigenvectors, "row i, row i -> i")
+    assert allclose_report(eigenvalues, exact_curvature)
 
 
 def test_ekfac_mc(
@@ -440,67 +448,6 @@ def test_ekfac_inplace_activations(dev: device, backend: str):
     _test_inplace_activations(EKFACLinearOperator, dev, backend=backend)
 
 
-@mark.parametrize(
-    "loss", [MSELoss, CrossEntropyLoss, BCEWithLogitsLoss], ids=["mse", "ce", "bce"]
-)
-@mark.parametrize("reduction", ["mean", "sum"])
-@mark.parametrize("dev", DEVICES, ids=DEVICES_IDS)
-@mark.parametrize("backend", BACKENDS, ids=BACKENDS_IDS)
-def test_empirical_rejects_multi_dim_output(
-    loss: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
-    reduction: str,
-    dev: device,
-    backend: str,
-):
-    """Test that EKFAC with the empirical Fisher raises for >2d outputs.
-
-    Args:
-        loss: The loss function to use.
-        reduction: The reduction to use for the loss function.
-        dev: The device to run the test on.
-        backend: The backend to use for computing Kronecker factors.
-    """
-    manual_seed(0)
-    # set up loss function, data, and model
-    loss_func = loss(reduction=reduction).to(dev)
-    X1 = rand(2, 7, 5, 5)
-    X2 = rand(4, 7, 5, 5)
-    if isinstance(loss_func, MSELoss):
-        data = [
-            (X1, regression_targets((2, 7, 5, 3))),
-            (X2, regression_targets((4, 7, 5, 3))),
-        ]
-        manual_seed(711)
-        model = Sequential(Linear(5, 4), Linear(4, 3)).to(dev)
-    elif issubclass(loss, BCEWithLogitsLoss):
-        data = [(X1, rand(2, 7, 5, 3)), (X2, rand(4, 7, 5, 3))]
-        manual_seed(711)
-        model = Sequential(Linear(5, 4), Linear(4, 3)).to(dev)
-    else:
-        data = [
-            (X1, classification_targets((2, 7, 5), 3)),
-            (X2, classification_targets((4, 7, 5), 3)),
-        ]
-        manual_seed(711)
-        # rearrange is necessary to get the expected output shape for ce loss
-        model = Sequential(
-            Linear(5, 4), Linear(4, 3), Rearrange("batch ... c -> batch c ...")
-        ).to(dev)
-
-    # EKFAC for deep linear network with 4d input and output
-    params = dict(model.named_parameters())
-    with raises(ValueError, match="Only 2d output"):
-        EKFACLinearOperator(
-            model,
-            loss_func,
-            params,
-            data,
-            fisher_type=FisherType.EMPIRICAL,
-            backend=backend,
-            check_deterministic=False,
-        )
-
-
 @mark.parametrize("fisher_type", HooksEKFACComputer._SUPPORTED_FISHER_TYPE)
 @mark.parametrize(
     "loss", [MSELoss, CrossEntropyLoss, BCEWithLogitsLoss], ids=["mse", "ce", "bce"]
@@ -529,20 +476,19 @@ def test_expand_setting_scaling(
     S = 8  # spatial size (small for speed; UnetModel bottleneck is S/2)
     X1 = rand(2, 3, S, S)
     X2 = rand(4, 3, S, S)
-    # the empirical Fisher only supports 2d targets for MSE/BCE and 1d for CE loss
     if issubclass(loss, MSELoss):
         data = [
-            (X1, regression_targets((2, S * S * 3))),
-            (X2, regression_targets((4, S * S * 3))),
+            (X1, regression_targets((2, S, S, 3))),
+            (X2, regression_targets((4, S, S, 3))),
         ]
     elif issubclass(loss, BCEWithLogitsLoss):
-        data = [(X1, rand(2, S * S * 3)), (X2, rand(4, S * S * 3))]
+        data = [(X1, rand(2, S, S, 3)), (X2, rand(4, S, S, 3))]
     else:
         data = [
-            (X1, classification_targets((2 * S * S,), 3)),
-            (X2, classification_targets((4 * S * S,), 3)),
+            (X1, classification_targets((2, S, S), 3)),
+            (X2, classification_targets((4, S, S), 3)),
         ]
-    model = UnetModel(loss, flatten=True).to(dev)
+    model = UnetModel(loss).to(dev)
     params = dict(model.named_parameters())
 
     # EKFAC with sum reduction
