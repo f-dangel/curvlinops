@@ -197,10 +197,10 @@ class MakeFxKFACComputer(_BaseKFACComputer):
         )
         with fork_rng_with_seed(seed), no_grad():
             loop = self._loop_over_data(desc="KFAC matrices")
-            for first, (X, y, weight) in enumerate(loop):
+            for batch_idx, (X, y, weight) in enumerate(loop):
                 batch_size = self._batch_size_fn(X)
                 input_covs, gradient_covs = traced_fns[batch_size](self._params, X, y)
-                if first == 0:
+                if batch_idx == 0:
                     input_covariances, gradient_covariances = input_covs, gradient_covs
                     continue
                 self._accumulate_(input_covariances, input_covs, weight, average=True)
