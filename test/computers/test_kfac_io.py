@@ -1,8 +1,7 @@
-r"""Tests for :class:`LayerIO`'s unflattened IO collection.
+r"""Tests for :class:`LayerIO`'s IO collection.
 
-Focus is on the ``intermediate_as_batch=False`` setting. The per-sample
-rank-one decomposition the IO collector returns must reconstruct the exact
-per-parameter GGN block. The check runs on two fixture pools: the
+The per-sample rank-one decomposition the IO collector returns must reconstruct
+the exact per-parameter GGN block. The check runs on two fixture pools: the
 ``GGNLinearOperator`` ``case`` fixture (broad loss and architecture coverage)
 and the ``kfac_weight_sharing_exact_case`` fixture (closes the
 convolutional-weight-sharing gap).
@@ -34,8 +33,7 @@ def _reconstruct_ggn_blocks(
 
     Args:
         snap: Snapshot produced by :meth:`LayerIO.snapshot` after
-            :meth:`LayerIO.populate` ran with
-            ``intermediate_as_batch=False`` and ``FisherType.TYPE2``.
+            :meth:`LayerIO.populate` ran with ``FisherType.TYPE2``.
         mapping: Parameter groups (use ``io.mapping``).
 
     Returns:
@@ -69,9 +67,8 @@ def _assert_io_unflattened_reconstructs_ggn(
 ) -> None:
     """Run the IO collector and verify exact per-parameter GGN reconstruction.
 
-    With ``intermediate_as_batch=False`` + ``FisherType.TYPE2``, the
-    per-sample rank-one decomposition must equal the exact per-parameter
-    block of the GGN (for position-wise layers).
+    With ``FisherType.TYPE2``, the per-sample rank-one decomposition must equal
+    the exact per-parameter block of the GGN (for position-wise layers).
 
     Args:
         model: The neural network (or callable ``model_func``).
@@ -100,7 +97,6 @@ def _assert_io_unflattened_reconstructs_ggn(
         X,
         fisher_type=FisherType.TYPE2,
         kfac_approx=KFACType.EXPAND,
-        intermediate_as_batch=False,
     )
     snap = io.snapshot(*io.populate(params, X, y))
 
@@ -114,7 +110,7 @@ def test_kfac_io_unflattened_reconstructs_ggn(
         Module, Module, dict[str, Tensor], Iterable[tuple[Tensor, Tensor]], object
     ],
 ):
-    """IO collector with ``intermediate_as_batch=False`` reconstructs the GGN.
+    """IO collector reconstructs the GGN.
 
     Parametrized over the same cases as ``GGNLinearOperator``'s matvec test so
     CE/BCE/MSE, both reductions, 2D/3D inputs, and dict-style inputs are all

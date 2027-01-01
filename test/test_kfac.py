@@ -21,6 +21,7 @@ from torch.func import functional_call
 from torch.linalg import inv
 from torch.nn import (
     BCEWithLogitsLoss,
+    Conv2d,
     CrossEntropyLoss,
     Flatten,
     Linear,
@@ -359,6 +360,45 @@ def test_kfac_type2_multi_module_conflicting_biases(reduction: str):
             backend="make_fx",
             check_deterministic=False,
         )
+
+
+@mark.parametrize("reduction", ["mean", "sum"])
+@mark.parametrize("backend", BACKENDS, ids=BACKENDS_IDS)
+def test_kfac_type2_interacting_output_positions(backend: str, reduction: str):
+    """Compare type-2 KFAC-reduce of the biases with their exact GGN blocks.
+
+    The model predicts one class per pixel, and each prediction depends on
+    neighboring pixels. KFAC-reduce is exact for a bias.
+
+    Args:
+        backend: The backend to use for computing Kronecker factors.
+        reduction: Loss reduction mode.
+    """
+    manual_seed(0)
+    num_classes = 2
+    model = Sequential(
+        Conv2d(3, 4, 3, padding=1), Conv2d(4, num_classes, 3, padding=1)
+    ).to(float64)
+    loss_func = CrossEntropyLoss(reduction=reduction)
+    params = {n: p for n, p in model.named_parameters() if "bias" in n}
+    data = [
+        (rand(batch_size, 3, 3, 3, dtype=float64), y)
+        for batch_size in [2, 3]
+        for y in [classification_targets((batch_size, 3, 3), num_classes)]
+    ]
+
+    ggn = block_diagonal(GGNLinearOperator, model, loss_func, params, data)
+    kfac = KFACLinearOperator(
+        model,
+        loss_func,
+        params,
+        data,
+        fisher_type=FisherType.TYPE2,
+        kfac_approx=KFACType.REDUCE,
+        backend=backend,
+        check_deterministic=False,
+    )
+    assert allclose_report(ggn, kfac @ eye_like(kfac))
 
 
 @mark.parametrize("backend", BACKENDS, ids=BACKENDS_IDS)

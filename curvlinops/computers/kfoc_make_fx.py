@@ -6,9 +6,8 @@ Provides:
   Gauss-Newton block, exposed as a rectangular PyTorch linear operator whose
   matvec consumes per-sample ``vec(W)`` gradients.
 - :class:`MakeFxKFOCComputer`: FX-based computer that obtains per-sample
-  activations and output gradients via :class:`LayerIO` with
-  ``intermediate_as_batch=False`` and extracts Kronecker factors per layer via
-  truncated SVD on the rearranged operator.
+  activations and output gradients via :class:`LayerIO` and extracts Kronecker
+  factors per layer via truncated SVD on the rearranged operator.
 """
 
 from __future__ import annotations
@@ -176,10 +175,10 @@ def _top_rank_one_kron_factors(per_sample_grads: Tensor) -> tuple[Tensor, Tensor
 class MakeFxKFOCComputer(_BaseKFACComputer):
     """KFOC computer: top-1 SVD on the rearranged per-layer GGN block.
 
-    Collects per-sample activations and output gradients via :class:`LayerIO`
-    with ``intermediate_as_batch=False``, forms per-sample ``vec(W)`` gradients,
-    and extracts the Frobenius-optimal rank-1 Kronecker factors from the top
-    singular pair of the rearranged operator.
+    Collects per-sample activations and output gradients via :class:`LayerIO`,
+    forms per-sample ``vec(W)`` gradients, and extracts the Frobenius-optimal
+    rank-1 Kronecker factors from the top singular pair of the rearranged
+    operator.
 
     Requires ``FisherType`` in ``{TYPE2, MC}``, ``KFACType.EXPAND``, and
     exactly one batch in ``data``. All three preconditions fail at
@@ -225,7 +224,6 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
             mc_samples=self._mc_samples,
             kfac_approx=self._kfac_approx,
             separate_weight_and_bias=self._separate_weight_and_bias,
-            intermediate_as_batch=False,
         )
         # Trace IO collection only (the SVD per group is non-traceable due to
         # ``svds`` + ARPACK error handling), then replay under ``no_grad`` to

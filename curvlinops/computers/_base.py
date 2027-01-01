@@ -102,9 +102,11 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
                 from the model's predictive distribution. Defaults to ``2147483647``.
             fisher_type: The type of Fisher/GGN to approximate.
                 If ``FisherType.TYPE2``, the exact Hessian of the loss w.r.t. the model
-                outputs is used. This requires as many backward passes as the output
-                dimension, i.e. the number of classes for classification. This is
-                sometimes also called type-2 Fisher. If ``FisherType.MC``, the
+                outputs is used. This requires as many backward passes as the model
+                has outputs per data point, e.g. the number of classes, or the
+                sequence length times the number of classes. This is
+                sometimes also called type-2 Fisher, and is the limit of
+                ``FisherType.MC`` for infinitely many samples. If ``FisherType.MC``, the
                 expectation is approximated by sampling ``mc_samples`` labels from the
                 model's predictive distribution. If ``FisherType.EMPIRICAL``, the
                 empirical gradients are used which corresponds to the uncentered
@@ -201,7 +203,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         loss_func: MSELoss | CrossEntropyLoss | BCEWithLogitsLoss,
         fisher_type: FisherType,
         mc_samples: int,
-        intermediate_as_batch: bool = True,
     ) -> Callable[[Tensor, Tensor, Generator | None], Tensor]:
         """Set up the function that computes network output gradients for KFAC.
 
@@ -209,10 +210,6 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             loss_func: The loss function.
             fisher_type: The Fisher type.
             mc_samples: Number of MC samples (used when ``fisher_type`` is ``MC``).
-            intermediate_as_batch: Whether every entry along the output's
-                intermediate (non-batch, non-class) axes is treated as its own
-                loss term, like a data point. This determines what kind of
-                Fisher/GGN is approximated. ``True`` (default) is KFAC-expand.
 
         Returns:
             A function ``(output, y, generator) -> grad_outputs`` that computes the
@@ -227,6 +224,9 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         per_term = vmap(
             grad_output_fn, in_dims=(0, 0, None), out_dims=1, randomness=randomness
         )
+        # The empirical Fisher's vectors are only implemented for vector-valued
+        # predictions, so it treats every loss term like a data point
+        flatten = fisher_type == FisherType.EMPIRICAL
         # ``CrossEntropyLoss`` expects the class axis second, other losses last
         class_second = isinstance(loss_func, CrossEntropyLoss)
 
@@ -235,7 +235,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
         ) -> Tensor:
             # Detach: we only need values for the backpropagated vectors
             output = output.detach()
-            if not intermediate_as_batch:
+            if not flatten:
                 terms, y_terms = output, y
             elif class_second:
                 # einops: "batch c ... -> (batch ...) c" and "batch ... -> (batch ...)"
@@ -249,7 +249,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
                 grad_outputs = grad_outputs / sqrt(terms.shape[0])
 
             # Undo the rearrangement: the vectors have the output's shape
-            if intermediate_as_batch and class_second:
+            if flatten and class_second:
                 shape = (output.shape[0], *output.shape[2:])
                 return grad_outputs.unflatten(1, shape).movedim(-1, 2)
             return grad_outputs.reshape(grad_outputs.shape[0], *output.shape)
