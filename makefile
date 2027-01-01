@@ -16,7 +16,7 @@ help:
 	@echo "install-test"
 	@echo "        Install curvlinops and testing tools"
 	@echo "test"
-	@echo "        Run pytest on test and report coverage"
+	@echo "        Run pytest on test with 4 workers and report coverage"
 	@echo "install-lint"
 	@echo "        Install curvlinops and the linter tools"
 	@echo "ruff-format"
@@ -62,8 +62,9 @@ install-test:
 
 .PHONY: test
 
+# One thread per worker, because the workers would otherwise compete for cores
 test:
-	@pytest -vx --ff --cov=curvlinops --doctest-modules curvlinops test
+	@OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 pytest -vx --ff -n 4 --cov=curvlinops --doctest-modules curvlinops test
 
 .PHONY: install-lint
 
