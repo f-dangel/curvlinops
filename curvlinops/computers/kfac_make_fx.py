@@ -13,6 +13,7 @@ per-batch closure for users who want a functional API without going through
 """
 
 from collections.abc import Callable, MutableMapping
+from functools import partial
 
 from einops import einsum
 from torch import Tensor, eye, no_grad
@@ -127,7 +128,8 @@ class MakeFxKFACComputer(_BaseKFACComputer):
             bs = self._batch_size_fn(X)
             if bs in traced_fns:
                 continue
-            traced_fns[bs], mapping = make_compute_kfac_batch(
+            trace = partial(
+                make_compute_kfac_batch,
                 self._model_func,
                 self._loss_func,
                 self._params,
@@ -138,6 +140,7 @@ class MakeFxKFACComputer(_BaseKFACComputer):
                 kfac_approx=self._kfac_approx,
                 separate_weight_and_bias=self._separate_weight_and_bias,
             )
+            traced_fns[bs], mapping = self._trace_once("kfac_batch", X, y, trace)
         return traced_fns, mapping
 
     def _compute(
