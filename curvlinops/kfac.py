@@ -253,6 +253,36 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
         the model's behaviour at the time of tracing. If that changes, e.g. by
         switching between training and evaluation mode, create a new computer.
 
+        Example:
+            >>> from torch import manual_seed, rand
+            >>> from torch.nn import Linear, MSELoss
+            >>> from curvlinops import KFACLinearOperator
+            >>>
+            >>> _ = manual_seed(0)  # make deterministic
+            >>> model, loss_func = Linear(4, 2), MSELoss()
+            >>> params = dict(model.named_parameters())
+            >>> kwargs = {"backend": "make_fx", "check_deterministic": False}
+            >>> # One data set per linear operator, e.g. the batch of a training step
+            >>> data_sets = [[(rand(8, 4), rand(8, 2))] for _ in range(3)]
+            >>>
+            >>> # Naive: every linear operator traces the model
+            >>> naive = [
+            ...     KFACLinearOperator(model, loss_func, params, data, **kwargs)
+            ...     for data in data_sets
+            ... ]
+            >>>
+            >>> # Efficient: the computer traces the model once
+            >>> computer = KFACLinearOperator.computer(model, loss_func, **kwargs)
+            >>> efficient = [
+            ...     KFACLinearOperator.from_computer(computer, params, data)
+            ...     for data in data_sets
+            ... ]
+            >>>
+            >>> # Both ways give the same linear operators
+            >>> v = rand(efficient[0].shape[1])
+            >>> all((K1 @ v).allclose(K2 @ v) for K1, K2 in zip(naive, efficient))
+            True
+
         Args:
             computer: The computer, created with :meth:`computer`.
             params: The parameter values at which the Fisher/GGN is approximated.
