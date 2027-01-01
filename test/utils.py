@@ -471,12 +471,11 @@ class Conv2dModel(Module):
 class UnetModel(Module):
     """Simple Unet-like model where the number of spatial locations varies."""
 
-    def __init__(self, loss: Module, flatten: bool = False):
+    def __init__(self, loss: Module):
         """Initialize the model.
 
         Args:
             loss: Loss class used to select the output shaping.
-            flatten: Whether to flatten spatial dimensions.
 
         Raises:
             ValueError: If ``loss`` is not a supported loss class.
@@ -488,12 +487,9 @@ class UnetModel(Module):
             )
         super().__init__()
         if issubclass(loss, (MSELoss, BCEWithLogitsLoss)):
-            out_str = "batch (h w c)" if flatten else "batch h w c"
-            rearrange_layer = Rearrange(f"batch c h w -> {out_str}")
+            rearrange_layer = Rearrange("batch c h w -> batch h w c")
         else:
-            rearrange_layer = (
-                Rearrange("batch c h w -> (batch h w) c") if flatten else Identity()
-            )
+            rearrange_layer = Identity()
         self._model = Sequential(
             Conv2d(3, 2, 3, padding=1, stride=2),
             Conv2d(2, 2, 3, padding=3 // 2),

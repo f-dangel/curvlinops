@@ -476,20 +476,19 @@ def test_expand_setting_scaling(
     S = 8  # spatial size (small for speed; UnetModel bottleneck is S/2)
     X1 = rand(2, 3, S, S)
     X2 = rand(4, 3, S, S)
-    # the model flattens its predictions: 2d targets for MSE/BCE and 1d for CE loss
     if issubclass(loss, MSELoss):
         data = [
-            (X1, regression_targets((2, S * S * 3))),
-            (X2, regression_targets((4, S * S * 3))),
+            (X1, regression_targets((2, S, S, 3))),
+            (X2, regression_targets((4, S, S, 3))),
         ]
     elif issubclass(loss, BCEWithLogitsLoss):
-        data = [(X1, rand(2, S * S * 3)), (X2, rand(4, S * S * 3))]
+        data = [(X1, rand(2, S, S, 3)), (X2, rand(4, S, S, 3))]
     else:
         data = [
-            (X1, classification_targets((2 * S * S,), 3)),
-            (X2, classification_targets((4 * S * S,), 3)),
+            (X1, classification_targets((2, S, S), 3)),
+            (X2, classification_targets((4, S, S), 3)),
         ]
-    model = UnetModel(loss, flatten=True).to(dev)
+    model = UnetModel(loss).to(dev)
     params = dict(model.named_parameters())
 
     # EKFAC with sum reduction
