@@ -98,6 +98,12 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Fixed/Removed
 
+- **Backward-incompatible:** Remove the `num_data` argument of
+  `HessianLinearOperator`, `GGNLinearOperator`, `GGNDiagonalLinearOperator`,
+  `EFLinearOperator`, `KFACLinearOperator`, `EKFACLinearOperator`,
+  `KFOCLinearOperator`, and `curvlinops.examples.gradient_and_loss`
+  ([PR](https://github.com/f-dangel/curvlinops/pull/321))
+
 - **Backward-incompatible:** Remove the `num_per_example_loss_terms` argument of
   `KFACLinearOperator`, `EKFACLinearOperator`, `HessianLinearOperator` and
   `EFLinearOperator`

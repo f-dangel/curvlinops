@@ -50,7 +50,6 @@ class _EmpiricalRiskMixin:
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
-        num_data: int | None = None,
         check_deterministic: bool | None = None,
     ):
         """Set up the shared state for empirical risk computation.
@@ -75,8 +74,6 @@ class _EmpiricalRiskMixin:
                 Default: ``False``.
             batch_size_fn: Function that computes the batch size from input data. If
                 ``None``, defaults to ``X.shape[0]``.
-            num_data: Number of data points. If ``None``, it is inferred from the data
-                at the cost of one traversal through the data loader.
             check_deterministic: Probe that model and data are deterministic, i.e.
                 that the data does not use ``drop_last`` or data augmentation. Also, the
                 model's forward pass could depend on the order in which mini-batches
@@ -119,8 +116,6 @@ class _EmpiricalRiskMixin:
             (lambda X: X.shape[0]) if batch_size_fn is None else batch_size_fn
         )
 
-        self._N_data = self._get_num_data(num_data)
-
         if self._resolve_check_deterministic(check_deterministic):
             self._check_deterministic()
 
@@ -144,24 +139,6 @@ class _EmpiricalRiskMixin:
             )
             return True
         return check_deterministic
-
-    def _get_num_data(self, num_data: int | None) -> int:
-        """Determine the number of data points.
-
-        Traverses the data once, unless the number was explicitly provided.
-
-        Args:
-            num_data: Number of data points, or ``None`` to infer.
-
-        Returns:
-            The number of data points.
-        """
-        if num_data is not None:
-            return num_data
-        return sum(
-            self._batch_size_fn(X)
-            for X, _, _ in self._loop_over_data(desc="data_statistics")
-        )
 
     def _check_deterministic(self, rtol: float = 5e-5, atol: float = 1e-6):
         """Check that the data and model are deterministic.

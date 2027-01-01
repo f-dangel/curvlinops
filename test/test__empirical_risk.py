@@ -58,16 +58,17 @@ def test_batches_must_be_stackable(cls):
     """
     model = Linear(4, 2)
     args = (model, MSELoss(), dict(model.named_parameters()))
-    no_check = {"check_deterministic": False}
+    # The determinism check loops over the data when the object is created
+    check = {"check_deterministic": True}
 
     # Sequences of length 6 in both batches
     data = [(rand(4, 6, 4), rand(4, 6, 2)), (rand(2, 6, 4), rand(2, 6, 2))]
-    cls(*args, data, **no_check)
+    cls(*args, data, **check)
 
     # Sequences of length 6 and 3
     data = [(rand(4, 6, 4), rand(4, 6, 2)), (rand(2, 3, 4), rand(2, 3, 2))]
     with raises(ValueError, match="must be the same in all batches"):
-        cls(*args, data, **no_check)
+        cls(*args, data, **check)
 
 
 def test_model_func_and_params_validation():

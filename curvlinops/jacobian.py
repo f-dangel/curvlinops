@@ -11,6 +11,29 @@ from torch.nn import Module
 from curvlinops._torch_base import CurvatureLinearOperator
 
 
+def _get_num_data(
+    linop: JacobianLinearOperator | TransposedJacobianLinearOperator,
+) -> int:
+    """Return the number of data points of a (transposed) Jacobian.
+
+    Unlike the other linear operators, the Jacobians need the number of data points
+    up front because it determines their shape. If the user did not specify the
+    number, it is inferred with one pass over the data.
+
+    Args:
+        linop: The (transposed) Jacobian linear operator.
+
+    Returns:
+        The number of data points.
+    """
+    if linop._N_data is None:
+        linop._N_data = sum(
+            linop._batch_size_fn(X)
+            for X, _, _ in linop._loop_over_data(desc="num_data")
+        )
+    return linop._N_data
+
+
 def make_batch_jacobian_matrix_product(
     f: Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
 ) -> Callable[[dict[str, Tensor], Tensor | MutableMapping, dict[str, Tensor]], Tensor]:
@@ -160,12 +183,15 @@ class JacobianLinearOperator(CurvatureLinearOperator):
                 cost. Pass ``True`` to run it without the warning, or ``False``
                 to skip it once you have verified that your model and data are
                 deterministic.
-            num_data: Number of data points. If ``None``, it is inferred from the data
-                at the cost of one traversal through the data loader.
+            num_data: Number of data points, which determines the linear operator's
+                shape. If ``None``, it is inferred from the data at the cost of one
+                traversal through the data loader.
             batch_size_fn: If the ``X``'s in ``data`` are not ``torch.Tensor``, this
                 needs to be specified. The intended behavior is to consume the first
                 entry of the iterates from ``data`` and return their batch size.
         """
+        # Must be set before the parent class asks for the shape
+        self._N_data = num_data
         super().__init__(
             model_func,
             None,
@@ -173,7 +199,6 @@ class JacobianLinearOperator(CurvatureLinearOperator):
             data,
             progressbar=progressbar,
             check_deterministic=check_deterministic,
-            num_data=num_data,
             batch_size_fn=batch_size_fn,
         )
 
@@ -189,7 +214,7 @@ class JacobianLinearOperator(CurvatureLinearOperator):
         if isinstance(x, Tensor):
             x = x.to(self.device)
 
-        return [(self._N_data,) + self._model_func(self._params, x).shape[1:]]
+        return [(_get_num_data(self),) + self._model_func(self._params, x).shape[1:]]
 
     def _matmat(self, M: list[Tensor]) -> list[Tensor]:
         """Apply the Jacobian to a matrix in tensor list format.
@@ -283,12 +308,15 @@ class TransposedJacobianLinearOperator(CurvatureLinearOperator):
                 cost. Pass ``True`` to run it without the warning, or ``False``
                 to skip it once you have verified that your model and data are
                 deterministic.
-            num_data: Number of data points. If ``None``, it is inferred from the data
-                at the cost of one traversal through the data loader.
+            num_data: Number of data points, which determines the linear operator's
+                shape. If ``None``, it is inferred from the data at the cost of one
+                traversal through the data loader.
             batch_size_fn: If the ``X``'s in ``data`` are not ``torch.Tensor``, this
                 needs to be specified. The intended behavior is to consume the first
                 entry of the iterates from ``data`` and return their batch size.
         """
+        # Must be set before the parent class asks for the shape
+        self._N_data = num_data
         super().__init__(
             model_func,
             None,
@@ -296,7 +324,6 @@ class TransposedJacobianLinearOperator(CurvatureLinearOperator):
             data,
             progressbar=progressbar,
             check_deterministic=check_deterministic,
-            num_data=num_data,
             batch_size_fn=batch_size_fn,
         )
 
@@ -312,7 +339,7 @@ class TransposedJacobianLinearOperator(CurvatureLinearOperator):
         if isinstance(x, Tensor):
             x = x.to(self.device)
 
-        return [(self._N_data,) + self._model_func(self._params, x).shape[1:]]
+        return [(_get_num_data(self),) + self._model_func(self._params, x).shape[1:]]
 
     def _matmat(self, M: list[Tensor]) -> list[Tensor]:
         """Apply the transpose Jacobian to a matrix in tensor list format.

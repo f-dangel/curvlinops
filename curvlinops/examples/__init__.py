@@ -18,7 +18,6 @@ def gradient_and_loss(
     params: dict[str, Tensor],
     data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
     batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
-    num_data: int | None = None,
 ) -> tuple[list[Tensor], Tensor]:
     """Evaluate the gradient and loss on a data set.
 
@@ -37,8 +36,6 @@ def gradient_and_loss(
             mini-batches ``[(X, y), ...]`` or a torch ``DataLoader``.
         batch_size_fn: Function that returns the batch size given an input ``X``.
             If ``None``, defaults to ``X.shape[0]``.
-        num_data: Total number of data points. If ``None``, it is inferred from
-            the data at the cost of one traversal through the data loader.
 
     Returns:
         Tuple of (gradient, loss) accumulated over the full data set.
@@ -49,7 +46,6 @@ def gradient_and_loss(
         params,
         data,
         batch_size_fn=batch_size_fn,
-        num_data=num_data,
         check_deterministic=False,
     )
     return mixin._gradient_and_loss()

@@ -129,7 +129,6 @@ class GGNDiagonalComputer(_EmpiricalRiskMixin):
         data: Iterable[tuple[Tensor | MutableMapping, Tensor]],
         progressbar: bool = False,
         check_deterministic: bool | None = None,
-        num_data: int | None = None,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
         mc_samples: int = 0,
         seed: int = 2_147_483_647,
@@ -166,8 +165,6 @@ class GGNDiagonalComputer(_EmpiricalRiskMixin):
                 warning points out its cost. Pass ``True`` to run it without the
                 warning, or ``False`` to skip it once you have verified that your
                 model and data are deterministic.
-            num_data: Number of data points. If ``None``, it is inferred from the data
-                at the cost of one traversal through the data loader.
             batch_size_fn: Function that computes the batch size from input data. For
                 ``torch.Tensor`` inputs, this should typically return ``X.shape[0]``.
                 For ``dict``/``UserDict`` inputs, this should return the batch size of
@@ -190,7 +187,6 @@ class GGNDiagonalComputer(_EmpiricalRiskMixin):
             data,
             progressbar=progressbar,
             batch_size_fn=batch_size_fn,
-            num_data=num_data,
             check_deterministic=check_deterministic,
         )
 

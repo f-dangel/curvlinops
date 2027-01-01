@@ -456,9 +456,8 @@ def setup_linop(
     Returns:
         The linear operator.
     """
-    num_data = sum(X.shape[0] for (X, _) in data)
     args = (model, loss_function, params, data)
-    kwargs = {"check_deterministic": check_deterministic, "num_data": num_data}
+    kwargs = {"check_deterministic": check_deterministic}
 
     if linop_str == "Monte-Carlo Fisher":
         kwargs["mc_samples"] = 1

@@ -577,10 +577,7 @@ def setup_computer(
     Returns:
         The computer instance.
     """
-    num_data = sum(X.shape[0] for (X, _) in data)
-    kwargs = dict(
-        check_deterministic=False, num_data=num_data, separate_weight_and_bias=False
-    )
+    kwargs = dict(check_deterministic=False, separate_weight_and_bias=False)
     computer_cls = {
         "EKFAC (hooks)": HooksEKFACComputer,
         "EKFAC inverse (hooks)": HooksEKFACComputer,
@@ -624,10 +621,7 @@ def make_precompute_phases(  # noqa: C901
         is a list of ``(name, callable)`` pairs forming the repeated pipeline,
         and ``context`` is an optional callable returning a context manager.
     """
-    num_data = sum(X.shape[0] for (X, _) in data)
-    common_kwargs = dict(
-        check_deterministic=False, num_data=num_data, separate_weight_and_bias=False
-    )
+    common_kwargs = dict(check_deterministic=False, separate_weight_and_bias=False)
 
     if linop_str in _IS_EKFAC and linop_str not in _IS_FX:
         # EKFAC hooks: factors → eigh → correction
@@ -697,15 +691,14 @@ def make_precompute_phases(  # noqa: C901
             eigcorr_fns, input_eigvecs, grad_eigvecs = state
             corrected = {}
             with fork_rng_with_seed(computer._seed), no_grad():
-                for X, y, _ in computer._loop_over_data(desc="Eigenvalue correction"):
+                for X, y, weight in computer._loop_over_data(
+                    desc="Eigenvalue correction"
+                ):
                     batch_size = computer._batch_size_fn(X)
                     eigcorrs = eigcorr_fns[batch_size](
                         computer._params, X, y, input_eigvecs, grad_eigvecs
                     )
-                    is_averaged = computer._loss_func.reduction == "mean"
-                    weight = batch_size / computer._N_data if is_averaged else 1.0
-                    for key, eigcorr in eigcorrs.items():
-                        computer._set_or_add_(corrected, key, eigcorr.mul_(weight))
+                    computer._accumulate_(corrected, eigcorrs, weight)
             return corrected
 
         return (

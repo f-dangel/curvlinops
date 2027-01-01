@@ -58,7 +58,6 @@ class KFOCLinearOperator(KFACLinearOperator):
         fisher_type: str = FisherType.MC,
         mc_samples: int = 1,
         separate_weight_and_bias: bool = True,
-        num_data: int | None = None,
         batch_size_fn: Callable[[MutableMapping | Tensor], int] | None = None,
     ):
         """Frobenius-optimal rank-one Kronecker approximation of the GGN.
@@ -89,7 +88,6 @@ class KFOCLinearOperator(KFACLinearOperator):
                 ``fisher_type != FisherType.MC``. Defaults to ``1``.
             separate_weight_and_bias: Whether to treat weight and bias as
                 separate parameter groups.
-            num_data: Total dataset size (here just the single batch size).
             batch_size_fn: Function extracting the batch size from ``X`` for
                 dict-style inputs.
         """
@@ -105,7 +103,6 @@ class KFOCLinearOperator(KFACLinearOperator):
             mc_samples=mc_samples,
             kfac_approx=KFACType.EXPAND,
             separate_weight_and_bias=separate_weight_and_bias,
-            num_data=num_data,
             batch_size_fn=batch_size_fn,
             backend="make_fx",
         )
