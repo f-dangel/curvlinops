@@ -67,9 +67,8 @@ def _assert_io_unflattened_reconstructs_ggn(
 ) -> None:
     """Run the IO collector and verify exact per-parameter GGN reconstruction.
 
-    With ``FisherType.TYPE2``, the
-    per-sample rank-one decomposition must equal the exact per-parameter
-    block of the GGN (for position-wise layers).
+    With ``FisherType.TYPE2``, the per-sample rank-one decomposition must equal
+    the exact per-parameter block of the GGN (for position-wise layers).
 
     Args:
         model: The neural network (or callable ``model_func``).
