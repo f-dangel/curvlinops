@@ -210,13 +210,15 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
     ) -> _BaseKFACComputer:
         """Create the computer that a linear operator with these arguments uses.
 
-        Takes the constructor's arguments, without ``params`` and ``data``.
+        Takes the same arguments as this linear operator's constructor, except
+        ``params`` and ``data``.
 
         Args:
             model_func: The neural network's forward pass, see the constructor.
             loss_func: The loss function.
             backend: The backend that computes the factors, see the constructor.
-            **kwargs: The constructor's other keyword arguments.
+            **kwargs: The constructor's other keyword arguments, with the same
+                meaning and defaults.
 
         Returns:
             The computer.
