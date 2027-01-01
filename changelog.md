@@ -137,6 +137,10 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Internal
 
+- Remove the Jacobi-preconditioned variant of the CG inverse test. It made CG
+  converge more slowly and less accurately than without a preconditioner
+  ([PR](https://github.com/f-dangel/curvlinops/pull/324))
+
 - `ruff format` puts a call, signature or import on one line whenever it fits,
   even if it ends with a comma, and `ruff format --check` fails otherwise. So a
   call that loses an argument no longer stays spread over several lines
