@@ -140,7 +140,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
                 f"Supported: {self._SUPPORTED_KFAC_APPROX}."
             )
 
-        self._check_deterministic = check_deterministic
+        self._default_check_deterministic = check_deterministic
         self._default_seed = self._seed = seed
         self._separate_weight_and_bias = separate_weight_and_bias
         self._fisher_type = fisher_type
@@ -177,7 +177,7 @@ class _BaseKFACComputer(_EmpiricalRiskMixin):
             The backend's result, see its ``_compute``.
         """
         if check_deterministic is None:
-            check_deterministic = self._check_deterministic
+            check_deterministic = self._default_check_deterministic
         self._set_params_and_data(params, data, check_deterministic)
         self._seed = self._default_seed if seed is None else seed
         return self._compute()
