@@ -3,9 +3,6 @@
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from contextlib import contextmanager
 from functools import partial
-from os import path, sep
-from sys import _getframe
-from warnings import warn
 
 from einops import rearrange
 from numpy import ndarray
@@ -19,30 +16,6 @@ from torch.random import fork_rng
 #: curvlinops should use this to ensure consistent tracing behavior (fake mode
 #: avoids materializing real tensors during tracing, reducing memory usage).
 _make_fx = partial(make_fx, tracing_mode="fake", _allow_non_fake_inputs=True)
-
-#: Directory of the ``curvlinops`` package, with a trailing separator.
-_PACKAGE_DIR = path.dirname(path.abspath(__file__)) + sep
-
-
-def _warn_at_caller(message: str, category: type[Warning] = UserWarning):
-    """Issue a warning that points at the code which called into ``curvlinops``.
-
-    Python reports a repeated warning once per code location. Attributing the
-    warning to the user's call site, rather than to a line inside the library,
-    therefore shows it once for each place the user triggers it.
-
-    Args:
-        message: The warning message.
-        category: The warning category. Default: ``UserWarning``.
-    """
-    # Walk up the call stack until we leave the package. ``stacklevel=1`` refers
-    # to this function's frame.
-    frame, stacklevel = _getframe(0), 1
-    while frame.f_back is not None and path.abspath(
-        frame.f_code.co_filename
-    ).startswith(_PACKAGE_DIR):
-        frame, stacklevel = frame.f_back, stacklevel + 1
-    warn(message, category, stacklevel=stacklevel)
 
 
 def _infer_device(objects: Iterable) -> device:

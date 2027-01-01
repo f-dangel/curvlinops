@@ -1,6 +1,8 @@
 """Mixin for classes that iterate over data to compute empirical risk quantities."""
 
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
+from os import path, sep
+from warnings import warn
 
 from torch import Tensor, device, dtype, tensor, zeros_like
 from torch.autograd import grad
@@ -12,7 +14,6 @@ from curvlinops.utils import (
     _enable_requires_grad,
     _infer_device,
     _infer_dtype,
-    _warn_at_caller,
     allclose_report,
     make_functional_call,
 )
@@ -141,7 +142,13 @@ class _EmpiricalRiskMixin:
             Whether to run the determinism check. ``None`` runs it and warns.
         """
         if check_deterministic is None:
-            _warn_at_caller(_CHECK_DETERMINISTIC_WARNING)
+            # Point the warning at the user's code, not at a line in curvlinops.
+            # Python then shows it once per place that creates the object.
+            warn(
+                _CHECK_DETERMINISTIC_WARNING,
+                UserWarning,
+                skip_file_prefixes=(path.dirname(__file__) + sep,),
+            )
             return True
         return check_deterministic
 
