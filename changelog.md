@@ -103,6 +103,12 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Fixed/Removed
 
+- **Backward-incompatible:** `EFLinearOperator` uses one gradient per data
+  point. For models with several predictions per data point, like a sequence,
+  it used one gradient per prediction before. To get that, move the
+  predictions into the batch axis of the model's output and the targets
+  ([PR](https://github.com/f-dangel/curvlinops/pull/333))
+
 - Fix `KFACLinearOperator` with `FisherType.TYPE2` for models with several
   predictions per data point, like a sequence. It now equals the limit of
   `FisherType.MC` for infinitely many samples. Before, it was wrong if the

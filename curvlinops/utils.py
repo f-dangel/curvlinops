@@ -1,15 +1,14 @@
 """General utility functions."""
 
-from collections.abc import Callable, Iterable, Iterator, MutableMapping
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from functools import partial
 
-from einops import rearrange
 from numpy import ndarray
 from torch import Generator, Tensor, as_tensor, device, dtype, manual_seed
 from torch.func import functional_call
 from torch.fx.experimental.proxy_tensor import make_fx
-from torch.nn import CrossEntropyLoss, Module
+from torch.nn import Module
 from torch.random import fork_rng
 
 #: Standardized ``make_fx`` with fake tensor tracing. All ``make_fx`` calls in
@@ -273,78 +272,3 @@ def make_functional_loss(loss_func: Module) -> Callable[[Tensor, tuple], Tensor]
         return c_raw(prediction, *loss_args)
 
     return c
-
-
-def make_functional_flattened_model_and_loss(
-    f: Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor], loss_func: Module
-) -> tuple[
-    Callable[[dict[str, Tensor], Tensor | MutableMapping], Tensor],
-    Callable[[Tensor, tuple], Tensor],
-]:
-    """Create flattened versions of model and loss functions.
-
-    This is required for the (empirical) Fisher, for which we don't know how to handle
-    additional axes. Therefore, they are flattened into the batch axis.
-
-    Args:
-        f: Functional model with signature ``(params_dict, X) -> prediction``.
-        loss_func: The loss function module.
-
-    Returns:
-        Tuple of (f_flat, c_flat) where:
-        - f_flat: Function that executes model and flattens batch and shared axes:
-          (params, X) -> output_flat
-        - c_flat: Function that executes loss with flattened labels:
-          (output_flat, loss_args) -> loss
-    """
-    c = make_functional_loss(loss_func)
-
-    # Determine how to flatten
-    output_flattening = (
-        "batch c ... -> (batch ...) c"
-        if isinstance(loss_func, CrossEntropyLoss)
-        else "batch ... c -> (batch ...) c"
-    )
-    label_flattening = (
-        "batch ... -> (batch ...)"
-        if isinstance(loss_func, CrossEntropyLoss)
-        else "batch ... c -> (batch ...) c"
-    )
-
-    # Set up functions that operate on flattened quantities
-    def f_flat(params: dict[str, Tensor], X: Tensor | MutableMapping) -> Tensor:
-        """Execute model and flatten batch and shared axes.
-
-        If >2d output we convert to an equivalent 2d output for loss computation.
-        For CrossEntropyLoss: (batch, c, ...) -> (batch*..., c)
-        For other losses: (batch, ..., c) -> (batch*..., c)
-
-        Args:
-            params: Model parameters as a dict mapping names to tensors.
-            X: Input data.
-
-        Returns:
-            Flattened model output.
-        """
-        output = f(params, X)
-        return rearrange(output, output_flattening)
-
-    def c_flat(output_flat: Tensor, loss_args: tuple) -> Tensor:
-        """Execute loss with flattened labels.
-
-        Flattens the labels to match the flattened output format:
-        For CrossEntropyLoss: (batch, ...) -> (batch*...)
-        For other losses: (batch, ..., c) -> (batch*..., c)
-
-        Args:
-            output_flat: Flattened model output.
-            loss_args: Tuple of ``(y,)`` with un-flattened labels.
-
-        Returns:
-            The loss.
-        """
-        (y,) = loss_args
-        y_flat = rearrange(y, label_flattening)
-        return c(output_flat, (y_flat,))
-
-    return f_flat, c_flat
