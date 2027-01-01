@@ -138,7 +138,9 @@ def test_MutableMapping_no_batch_size_fn(case):
 
     if isinstance(data[0][0], MutableMapping):
         with raises(ValueError):
-            _ = CurvatureLinearOperator(model_func, loss_func, params, data)
+            _ = CurvatureLinearOperator(
+                model_func, loss_func, params, data, check_deterministic=False
+            )
 
 
 def test_check_deterministic(non_deterministic_case):
@@ -207,7 +209,12 @@ def test_check_deterministic_batch(case):
     data = PermutedBatchLoader(data)
     with raises(RuntimeError):
         _ = FixedBatchesMockLinearOperator(
-            model_func, loss_func, params, data, batch_size_fn=batch_size_fn
+            model_func,
+            loss_func,
+            params,
+            data,
+            batch_size_fn=batch_size_fn,
+            check_deterministic=True,
         )
 
 

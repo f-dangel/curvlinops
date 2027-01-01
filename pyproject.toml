@@ -90,12 +90,6 @@ docs = [
 ###############################################################################
 [tool.setuptools_scm]
 
-[tool.pytest.ini_options]
-filterwarnings = [
-    # Most tests rely on the default of ``check_deterministic``, which warns
-    "ignore:Running the determinism check:UserWarning",
-]
-
 [tool.ruff]
 line-length = 88
 preview = true
