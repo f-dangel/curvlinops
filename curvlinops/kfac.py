@@ -262,10 +262,28 @@ class KFACLinearOperator(_ChainPyTorchLinearOperator):
 
         Returns:
             A new linear operator of the same type. This one stays unchanged.
+
+        Raises:
+            RuntimeError: If this linear operator was loaded from a file.
         """
+        if self._computer is None:
+            raise RuntimeError(
+                "A loaded linear operator cannot recompute. Use the constructor."
+            )
         new = object.__new__(type(self))
         new._set_up(self._computer, params, data, check_deterministic, seed)
         return new
+
+    def __getstate__(self) -> dict:
+        """Leave the computer out when pickling, e.g. with ``torch.save``.
+
+        The computer holds the model, the data and the traces. A loaded linear
+        operator works as before, except for :meth:`recompute`.
+
+        Returns:
+            The linear operator's attributes, without the computer.
+        """
+        return {**self.__dict__, "_computer": None}
 
     @staticmethod
     def _assemble_canonical_op(
