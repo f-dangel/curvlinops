@@ -19,7 +19,6 @@ and generalized to all linear layers with weight sharing in
 from collections.abc import MutableMapping
 from contextlib import contextmanager
 from functools import partial
-from math import sqrt
 from typing import Any
 
 from einops import einsum
@@ -184,9 +183,9 @@ class HooksKFACComputer(_BaseKFACComputer):
             self._params, self._model_module, self._separate_weight_and_bias
         )
 
-        # Create empty dictionaries to be populated by hooks
-        input_covariances: dict[ParamGroupKey, Tensor] = {}
-        gradient_covariances: dict[ParamGroupKey, Tensor] = {}
+        # Create empty dictionaries that the hooks populate for each batch
+        input_covs: dict[ParamGroupKey, Tensor] = {}
+        gradient_covs: dict[ParamGroupKey, Tensor] = {}
 
         # install forward and backward hooks
         hook_handles: list[RemovableHandle] = []
@@ -199,13 +198,13 @@ class HooksKFACComputer(_BaseKFACComputer):
                 self._hook_accumulate_input_covariance,
                 group=group,
                 layer_hyperparams=hparams,
-                input_covariances=input_covariances,
+                input_covariances=input_covs,
             )
             bwd_hook = partial(
                 self._register_tensor_hook_on_output_to_accumulate_gradient_covariance,
                 group=group,
                 layer_hyperparams=hparams,
-                gradient_covariances=gradient_covariances,
+                gradient_covariances=gradient_covs,
             )
 
             if "W" in group:
@@ -215,8 +214,23 @@ class HooksKFACComputer(_BaseKFACComputer):
         # loop over data set, computing the Kronecker factors
         self._generator = _seed_generator(self._generator, self.device, self._seed)
 
-        for X, y, _ in self._loop_over_data(desc="KFAC matrices"):
+        # The input covariance is always an average over the data, the gradient
+        # covariance only for a loss with mean reduction.
+        average_ggT = self._loss_func.reduction == "mean"
+        input_covariances: dict[ParamGroupKey, Tensor] = {}
+        gradient_covariances: dict[ParamGroupKey, Tensor] = {}
+        for X, y, weight in self._loop_over_data(desc="KFAC matrices"):
             self._forward_and_backward(X, y)
+            # The hooks summed the input covariance over the batch
+            for aaT in input_covs.values():
+                aaT.div_(self._batch_size_fn(X))
+
+            self._accumulate_(input_covariances, input_covs, weight, average=True)
+            self._accumulate_(
+                gradient_covariances, gradient_covs, weight, average=average_ggT
+            )
+            input_covs.clear()
+            gradient_covs.clear()
 
         # clean up
         for handle in hook_handles:
@@ -244,13 +258,6 @@ class HooksKFACComputer(_BaseKFACComputer):
         # Compute the gradients w.r.t. the network's output that will be
         # backpropagated to compute the KFAC approximation.
         grad_outputs = self._grad_outputs_computer(output, y, self._generator)
-
-        # With mean reduction, the vectors are scaled for the batch's average.
-        # The hooks multiply each vector with itself and add the result to the
-        # average over all data, so each vector carries the square root of the
-        # batch's share of the data.
-        if self._loss_func.reduction == "mean":
-            grad_outputs.mul_(sqrt(self._batch_size_fn(X) / self._N_data))
 
         # Backpropagate all vectors (0 for forward-only, 1 for empirical,
         # mc_samples for MC, and C (number of output features per datum) for TYPE2).
@@ -329,8 +336,8 @@ class HooksKFACComputer(_BaseKFACComputer):
             g, self._kfac_approx, layer_hyperparams=layer_hyperparams
         )
 
-        # Note: mc_samples scaling is already handled inside make_grad_output_fn,
-        # the loss reduction's scaling in ``_forward_and_backward``.
+        # Note: The backpropagated vectors contain the scaling for ``mc_samples``
+        # and for the loss reduction.
         covariance = einsum(g, g, "batch shared i, batch shared j -> i j")
         self._set_or_add_(gradient_covariances, tuple(group.values()), covariance)
 
@@ -368,10 +375,9 @@ class HooksKFACComputer(_BaseKFACComputer):
             layer_hyperparams=layer_hyperparams,
             bias_pad=1 if has_joint_wb else None,
         )
+        # The division by the batch size happens after the batch's passes
         scale = x.shape[1]
-        covariance = einsum(x, x, "batch shared i, batch shared j -> i j").div_(
-            self._N_data * scale
-        )
+        covariance = einsum(x, x, "batch shared i, batch shared j -> i j").div_(scale)
         self._set_or_add_(input_covariances, tuple(group.values()), covariance)
 
     @classmethod
