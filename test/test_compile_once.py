@@ -100,3 +100,8 @@ def test_new_linop_compiles_nothing(new_linop):
     expected = second @ v
     assert allclose_report(matvec(second, v), expected)
     assert backend.call_count == num_graphs
+
+    # Control: the mock notices a compilation. A matrix has another shape than a
+    # vector, so the product is compiled again
+    matvec(second, rand(second.shape[1], 3))
+    assert backend.call_count > num_graphs
