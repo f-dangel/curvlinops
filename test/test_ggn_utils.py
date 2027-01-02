@@ -5,9 +5,15 @@ from math import sqrt
 from pytest import mark
 from torch import Generator, Tensor, manual_seed, rand, randint, randn
 from torch.func import hessian, vmap
+from torch.fx.experimental.proxy_tensor import make_fx
 from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, MSELoss
 
-from curvlinops.ggn_utils import _make_single_datum_sampler, loss_hessian_matrix_sqrt
+from curvlinops.ggn_utils import (
+    _make_single_datum_sampler,
+    loss_hessian_matrix_sqrt,
+    make_batch_grad_output_fn,
+)
+from curvlinops.kfac_utils import FisherType
 from curvlinops.utils import allclose_report
 
 OUTPUT_SHAPES = [(3,), (3, 4), (3, 2, 5)]
@@ -172,3 +178,30 @@ def test_grad_output_sampler_convergence(
     assert allclose_report(
         empirical_cov / scale, true_hess / scale, rtol=1e-3, atol=5e-3
     )
+
+
+@mark.parametrize("output_shape", OUTPUT_SHAPES, ids=OUTPUT_SHAPE_IDS)
+def test_type2_vectors_trace_size(output_shape: tuple[int, ...]):
+    """Tracing type-2 vectors for cross-entropy does not grow with the batch size.
+
+    ``vmap`` loops over the data points for an operation that it cannot batch. The
+    trace then contains the operation once per data point.
+
+    Args:
+        output_shape: Shape of the model output for a single datum.
+    """
+    manual_seed(0)
+    batch_grad_output_fn = make_batch_grad_output_fn(
+        CrossEntropyLoss(), FisherType.TYPE2, 1
+    )
+
+    num_nodes = []
+    for batch_size in [2, 8]:
+        output = rand(batch_size, *output_shape)
+        y = randint(0, output_shape[0], (batch_size, *output_shape[1:]))
+        traced = make_fx(lambda output, y: batch_grad_output_fn(output, y, None))(
+            output, y
+        )
+        num_nodes.append(len(traced.graph.nodes))
+
+    assert num_nodes[0] == num_nodes[1]
