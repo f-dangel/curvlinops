@@ -16,11 +16,6 @@
 # import sys
 # sys.path.insert(0, os.path.abspath('.'))
 
-from warnings import filterwarnings
-
-# When it traces or compiles, PyTorch warns about deprecated functions that its own
-# code uses. Keep these warnings out of the tutorials' outputs
-filterwarnings("ignore", category=FutureWarning, module=r"torch\.")
 
 # -- Project information -----------------------------------------------------
 
