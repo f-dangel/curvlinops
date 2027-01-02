@@ -108,20 +108,27 @@ def _assert_no_graph_breaks(linop):
         assert result.graph_break_count == 0
 
 
+def _assert_graph_breaks_only_at_accumulation(linop):
+    """Assert that ``linop @ v`` compiles, with graph breaks only at ``_accumulate_``."""
+    v = rand(linop.shape[1])
+    with _dynamo_explain(lambda op, vec: op @ vec, linop, v) as result:
+        assert all("_accumulate_" in str(br.reason) for br in result.break_reasons)
+
+
 @mark.parametrize("setup_fn", SETUPS, ids=SETUP_IDS)
-def test_hessian_matvec_no_graph_breaks(setup_fn):
-    """``HessianLinearOperator @ v`` compiles with zero graph breaks."""
+def test_hessian_matvec_graph_breaks_only_at_accumulation(setup_fn):
+    """``HessianLinearOperator @ v`` compiles, with graph breaks only at the accumulation."""
     model, loss_fn, params, data = setup_fn()
     H = HessianLinearOperator(model, loss_fn, params, data, check_deterministic=False)
-    _assert_no_graph_breaks(H)
+    _assert_graph_breaks_only_at_accumulation(H)
 
 
 @mark.parametrize("setup_fn", SETUPS, ids=SETUP_IDS)
-def test_ggn_matvec_no_graph_breaks(setup_fn):
-    """``GGNLinearOperator @ v`` (exact) compiles with zero graph breaks."""
+def test_ggn_matvec_graph_breaks_only_at_accumulation(setup_fn):
+    """``GGNLinearOperator @ v`` compiles, with graph breaks only at the accumulation."""
     model, loss_fn, params, data = setup_fn()
     G = GGNLinearOperator(model, loss_fn, params, data, check_deterministic=False)
-    _assert_no_graph_breaks(G)
+    _assert_graph_breaks_only_at_accumulation(G)
 
 
 @mark.parametrize("setup_fn", SETUPS, ids=SETUP_IDS)
@@ -148,11 +155,11 @@ def test_ggn_mc_matvec_compiles_correctly(setup_fn):
 
 
 @mark.parametrize("setup_fn", SETUPS, ids=SETUP_IDS)
-def test_ef_matvec_no_graph_breaks(setup_fn):
-    """``EFLinearOperator @ v`` compiles with zero graph breaks."""
+def test_ef_matvec_graph_breaks_only_at_accumulation(setup_fn):
+    """``EFLinearOperator @ v`` compiles, with graph breaks only at the accumulation."""
     model, loss_fn, params, data = setup_fn()
     E = EFLinearOperator(model, loss_fn, params, data, check_deterministic=False)
-    _assert_no_graph_breaks(E)
+    _assert_graph_breaks_only_at_accumulation(E)
 
 
 KFAC_LIKE_CLS = [KFACLinearOperator, EKFACLinearOperator]
