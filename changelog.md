@@ -25,17 +25,32 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Added/New
 
-- Create several `KFACLinearOperator`s, `EKFACLinearOperator`s or
-  `KFOCLinearOperator`s for one model, e.g. one per training step, without
-  tracing the model each time. With `backend="make_fx"`, the model is traced
-  again only for a new batch size
-  ([PR](https://github.com/f-dangel/curvlinops/pull/351)):
+- Create linear operators in every iteration, e.g. of a training loop, and
+  compute with them, while tracing and compiling happen only once. See the new
+  tutorial "Compilation (monitoring the sharpness)"
+  ([PR](https://github.com/f-dangel/curvlinops/pull/359)):
   ```python
-  kwargs = dict(fisher_type=FisherType.MC, backend="make_fx")
-  computer = KFACLinearOperator.computer(model, loss_func, **kwargs)
-  K = KFACLinearOperator.from_computer(computer, params, data)
-  K = KFACLinearOperator.from_computer(computer, new_params, new_data)
+  matvec = torch.compile(lambda linop, v: linop @ v)
+  computer = KFACLinearOperator.computer(model, loss_func, backend="make_fx")
+
+  for params, data in ...:
+      K = KFACLinearOperator.from_computer(computer, params, data)
+      Kv = matvec(K, v)
   ```
+  - A compiled product is not compiled again for a new linear operator, also if
+    it has another number of batches
+    (PRs [353](https://github.com/f-dangel/curvlinops/pull/353),
+    [354](https://github.com/f-dangel/curvlinops/pull/354),
+    [358](https://github.com/f-dangel/curvlinops/pull/358))
+  - `torch.compile` does not compile your data pipeline
+    ([PR](https://github.com/f-dangel/curvlinops/pull/355))
+  - `LSMRInverseLinearOperator` can be used inside compiled code, where its
+    product runs uncompiled
+    ([PR](https://github.com/f-dangel/curvlinops/pull/356))
+  - `from_computer` creates a `KFACLinearOperator`, `EKFACLinearOperator` or
+    `KFOCLinearOperator` without tracing the model each time. With
+    `backend="make_fx"`, the model is traced again only for a new batch size
+    ([PR](https://github.com/f-dangel/curvlinops/pull/351))
   - `computer` takes the constructor's arguments without `params` and `data`
     (PRs [349](https://github.com/f-dangel/curvlinops/pull/349),
     [350](https://github.com/f-dangel/curvlinops/pull/350))
