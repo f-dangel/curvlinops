@@ -17,6 +17,7 @@ import torch
 from torch import nn
 
 from curvlinops import HessianLinearOperator
+from curvlinops.examples import power_method
 from curvlinops.examples.functorch import functorch_hessian
 from curvlinops.utils import allclose_report
 
@@ -62,9 +63,10 @@ loss_function = nn.MSELoss(reduction="mean").to(DEVICE)
 # We are ready to setup the linear operator. In this example, we will use the Hessian.
 
 data = [(X1, y1), (X2, y2)]
-H = HessianLinearOperator(
+H_torch = HessianLinearOperator(
     model, loss_function, params, data, check_deterministic=True
-).to_scipy()
+)
+H = H_torch.to_scipy()
 
 # %%
 #
@@ -116,73 +118,10 @@ assert allclose_report(top_k_evals, top_k_evals_functorch.double(), rtol=1e-4)
 #
 # Here, we compare the query efficiency of :func:`scipy.sparse.linalg.eigsh` with the
 # `power iteration <https://en.wikipedia.org/wiki/Power_iteration>`_ method, a simple
-# method to compute the leading eigenvalues (in terms of magnitude). We re-use the im-
-# plementation from the `PyHessian library <https://github.com/amirgholami/PyHessian>`_
-# and adapt it to work with SciPy arrays rather than PyTorch tensors:
-
-
-def power_method(
-    A: scipy.sparse.linalg.LinearOperator,
-    max_iterations: int = 100,
-    tol: float = 1e-3,
-    k: int = 1,
-) -> tuple[numpy.ndarray, numpy.ndarray]:
-    """Compute the top-k eigenpairs of a linear operator using power iteration.
-
-    Code modified from PyHessian, see
-    https://github.com/amirgholami/PyHessian/blob/72e5f0a0d06142387fccdab2226b4c6bae088202/pyhessian/hessian.py#L111-L156
-
-    Args:
-        A: Linear operator of dimension ``D`` whose top eigenpairs will be computed.
-        max_iterations: Maximum number of iterations. Defaults to ``100``.
-        tol: Relative tolerance between two consecutive iterations that has to be
-            reached for convergence. Defaults to ``1e-3``.
-        k: Number of eigenpairs to compute. Defaults to ``1``.
-
-    Returns:
-        The eigenvalues as array of shape ``[k]`` in descending order, and their
-        corresponding eigenvectors as array of shape ``[D, k]``.
-    """
-    eigenvalues = []
-    eigenvectors = []
-
-    def normalize(v: numpy.ndarray) -> numpy.ndarray:
-        return v / numpy.linalg.norm(v)
-
-    def orthonormalize(v: numpy.ndarray, basis: list[numpy.ndarray]) -> numpy.ndarray:
-        for basis_vector in basis:
-            v -= numpy.dot(v, basis_vector) * basis_vector
-        return normalize(v)
-
-    computed_dim = 0
-    while computed_dim < k:
-        eigenvalue = None
-        v = normalize(numpy.random.randn(A.shape[0]))
-
-        for _ in range(max_iterations):
-            v = orthonormalize(v, eigenvectors)
-            Av = A @ v
-
-            tmp_eigenvalue = v.dot(Av)
-            v = normalize(Av)
-
-            if eigenvalue is None:
-                eigenvalue = tmp_eigenvalue
-            elif abs(eigenvalue - tmp_eigenvalue) / (abs(eigenvalue) + 1e-6) < tol:
-                break
-            else:
-                eigenvalue = tmp_eigenvalue
-
-        eigenvalues.append(eigenvalue)
-        eigenvectors.append(v)
-        computed_dim += 1
-
-    # sort in ascending order and convert into arrays
-    eigenvalues = numpy.array(eigenvalues[::-1])
-    eigenvectors = numpy.array(eigenvectors[::-1])
-
-    return eigenvalues, eigenvectors
-
+# method to compute the leading eigenvalues (in terms of magnitude). We use
+# ``power_method`` from ``curvlinops.examples``, which is adapted from the
+# `PyHessian library <https://github.com/amirgholami/PyHessian>`_ and multiplies
+# with PyTorch tensors.
 
 # %%
 #
@@ -191,11 +130,11 @@ def power_method(
 # here to get better convergence, and we have to use relatively large tolerances for the
 # comparison (which we didn't do when comparing :code:`eigsh` with :code:`eigh`).
 
-top_k_evals_power, _ = power_method(H, tol=1e-4, k=k)
-print(f"Comparing leading {k} Hessian eigenvalues (eigsh vs. power).")
-assert allclose_report(
-    top_k_evals_functorch.double(), top_k_evals_power, rtol=2e-2, atol=1e-6
+top_k_evals_power, _ = power_method(
+    H_torch.__matmul__, H_torch.shape[1], k=k, tol=1e-4, device=DEVICE
 )
+print(f"Comparing leading {k} Hessian eigenvalues (eigsh vs. power).")
+assert allclose_report(top_k_evals_functorch, top_k_evals_power, rtol=2e-2, atol=1e-6)
 
 # %%
 #
@@ -205,9 +144,10 @@ assert allclose_report(
 # matrix-vector products invoked by both eigen-solvers:
 
 # The first Hessian above already checked that model and data are deterministic
-H = HessianLinearOperator(
+H_torch = HessianLinearOperator(
     model, loss_function, params, data, progressbar=True, check_deterministic=False
-).to_scipy()
+)
+H = H_torch.to_scipy()
 
 # determine number of matrix-vector products used by `eigsh`
 with StringIO() as buf, redirect_stderr(buf):
@@ -219,7 +159,9 @@ print(f"eigsh used {queries_eigsh} matrix-vector products.")
 
 # determine number of matrix-vector products used by power iteration
 with StringIO() as buf, redirect_stderr(buf):
-    top_k_evals_power, _ = power_method(H, k=k, tol=1e-4)
+    top_k_evals_power, _ = power_method(
+        H_torch.__matmul__, H_torch.shape[1], k=k, tol=1e-4, device=DEVICE
+    )
     # The tqdm progressbar will print "matmat" for each batch in a matrix-vector
     # product. Therefore, we need to divide by the number of batches
     queries_power = buf.getvalue().count("matmat") // len(data)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, MutableMapping
 
-from torch import Tensor, device, dtype, einsum, ones
+from torch import Tensor, device, dtype, einsum, ones, randn, stack
 from torch.nn import Module
 
 from curvlinops._empirical_risk import _EmpiricalRiskMixin
@@ -49,6 +49,60 @@ def gradient_and_loss(
         check_deterministic=False,
     )
     return mixin._gradient_and_loss()
+
+
+def power_method(
+    matvec: Callable[[Tensor], Tensor],
+    dim: int,
+    k: int = 1,
+    max_iterations: int = 100,
+    tol: float = 1e-3,
+    device: device | None = None,
+    dtype: dtype | None = None,
+) -> tuple[Tensor, Tensor]:
+    """Compute the top-k eigenpairs of a symmetric matrix using power iteration.
+
+    Code modified from PyHessian, see
+    https://github.com/amirgholami/PyHessian/blob/72e5f0a0d06142387fccdab2226b4c6bae088202/pyhessian/hessian.py#L111-L156
+
+    Args:
+        matvec: Function that multiplies the matrix onto a vector.
+        dim: Dimension of the matrix.
+        k: Number of eigenpairs to compute. Defaults to ``1``.
+        max_iterations: Maximum number of iterations per eigenpair. Defaults to
+            ``100``.
+        tol: Relative change of the eigenvalue between two consecutive iterations
+            below which the iteration stops. Defaults to ``1e-3``.
+        device: Device of the vectors. If ``None``, uses PyTorch's default.
+        dtype: Data type of the vectors. If ``None``, uses PyTorch's default.
+
+    Returns:
+        The ``k`` eigenvalues that are largest in magnitude, as tensor of shape
+        ``[k]`` and sorted by ascending magnitude, and their eigenvectors as tensor
+        of shape ``[dim, k]``.
+    """
+    eigenvalues, eigenvectors = [], []
+
+    for _ in range(k):
+        eigenvalue = None
+        v = randn(dim, device=device, dtype=dtype)
+
+        for _ in range(max_iterations):
+            # remove the directions that were already found
+            for eigenvector in eigenvectors:
+                v = v - (v @ eigenvector) * eigenvector
+            v = v / v.norm()
+            Av = matvec(v)
+
+            last, eigenvalue = eigenvalue, v @ Av
+            v = Av / Av.norm()
+            if last is not None and abs(last - eigenvalue) < tol * (abs(last) + 1e-6):
+                break
+
+        eigenvalues.append(eigenvalue)
+        eigenvectors.append(v)
+
+    return stack(eigenvalues[::-1]), stack(eigenvectors[::-1], dim=1)
 
 
 class TensorLinearOperator(PyTorchLinearOperator):
