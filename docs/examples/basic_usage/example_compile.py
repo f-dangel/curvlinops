@@ -6,8 +6,9 @@ sharpness, that is the largest eigenvalue of the Hessian, during training. We wi
 see gradient descent at the *edge of stability*
 (`Cohen et al., 2021 <https://arxiv.org/abs/2103.00065>`_): the sharpness rises
 during training until gradient descent becomes unstable, and then stays around
-two divided by the learning rate. We also monitor the largest eigenvalue of KFAC,
-to see how well this curvature approximation follows the sharpness.
+two divided by the learning rate. We also monitor the largest eigenvalues of the
+GGN, KFAC and EKFAC, to see how well these curvature approximations follow the
+sharpness.
 
 Monitoring needs new linear operators every time, because the parameters change.
 We set this up such that tracing the model, and compiling with
@@ -24,7 +25,13 @@ import matplotlib.pyplot as plt
 import torch
 from torch import manual_seed, nn, rand
 
-from curvlinops import FisherType, HessianLinearOperator, KFACLinearOperator
+from curvlinops import (
+    EKFACLinearOperator,
+    FisherType,
+    GGNLinearOperator,
+    HessianLinearOperator,
+    KFACLinearOperator,
+)
 from curvlinops.examples import power_method
 
 # make deterministic
@@ -69,26 +76,28 @@ optimizer = torch.optim.SGD(model.parameters(), lr=lr)
 matvec = torch.compile(lambda linop, v: linop @ v)
 
 # %%
-# KFAC with ``backend="make_fx"`` traces the model. To trace only once, we create a
-# computer, which holds everything that does not depend on the parameter values
-# and the data. During training, we create the KFAC linear operators from it:
+# KFAC and EKFAC with ``backend="make_fx"`` trace the model. To trace only once, we
+# create a computer for each, which holds everything that does not depend on the
+# parameter values and the data. During training, we create the linear operators
+# from the computers:
 
-computer = KFACLinearOperator.computer(
-    model,
-    loss_func,
-    fisher_type=FisherType.TYPE2,
-    backend="make_fx",
-    check_deterministic=False,
-)
+computer_kwargs = {
+    "fisher_type": FisherType.TYPE2,
+    "backend": "make_fx",
+    "check_deterministic": False,
+}
+kfac_computer = KFACLinearOperator.computer(model, loss_func, **computer_kwargs)
+ekfac_computer = EKFACLinearOperator.computer(model, loss_func, **computer_kwargs)
 
 # %%
 # Training
 # --------
-# Every fifth step, we create the Hessian and KFAC for the current parameters, and
-# compute their largest eigenvalues with power iteration, which multiplies a
-# linear operator onto up to 100 vectors.
+# Every fifth step, we create the four linear operators for the current
+# parameters, and compute their largest eigenvalues with power iteration, which
+# multiplies a linear operator onto up to 100 vectors.
 
-losses, monitored_steps, sharpnesses, kfac_sharpnesses, times = [], [], [], [], []
+losses, monitored_steps, times = [], [], []
+eigenvalues = {"Hessian": [], "GGN": [], "KFAC": [], "EKFAC": []}
 
 for step in range(200):
     optimizer.zero_grad()
@@ -98,16 +107,23 @@ for step in range(200):
 
     if step % 5 == 0:
         start = perf_counter()
-        H = HessianLinearOperator(
-            model, loss_func, params, data, check_deterministic=False
-        )
-        K = KFACLinearOperator.from_computer(computer, params, data)
-        sharpness, _ = power_method(partial(matvec, H), H.shape[1])
-        kfac_sharpness, _ = power_method(partial(matvec, K), K.shape[1])
+        linops = {
+            "Hessian": HessianLinearOperator(
+                model, loss_func, params, data, check_deterministic=False
+            ),
+            "GGN": GGNLinearOperator(
+                model, loss_func, params, data, check_deterministic=False
+            ),
+            "KFAC": KFACLinearOperator.from_computer(kfac_computer, params, data),
+            "EKFAC": EKFACLinearOperator.from_computer(ekfac_computer, params, data),
+        }
+        for name, linop in linops.items():
+            eigenvalue, _ = power_method(
+                partial(matvec, linop), linop.shape[1], tol=1e-6
+            )
+            eigenvalues[name].append(eigenvalue.item())
         times.append(perf_counter() - start)
         monitored_steps.append(step)
-        sharpnesses.append(sharpness.item())
-        kfac_sharpnesses.append(kfac_sharpness.item())
 
     optimizer.step()
 
@@ -119,26 +135,29 @@ print(f"Monitoring took {times[0]:.1f} s the first time.")
 print(f"After that, it took {1e3 * median(times[1:]):.0f} ms (median).")
 
 # %%
-# Here is what we monitored. The dashed line is at two divided by the learning
+# Here is what we monitored. The dotted line is at two divided by the learning
 # rate.
 
 fig, (ax_loss, ax_sharpness) = plt.subplots(ncols=2, figsize=(9, 3))
 ax_loss.semilogy(losses)
 ax_loss.set_title("Loss")
-ax_sharpness.plot(monitored_steps, sharpnesses, marker=".", label="Hessian")
-ax_sharpness.plot(monitored_steps, kfac_sharpnesses, marker=".", label="KFAC")
-ax_sharpness.axhline(2 / lr, color="black", linestyle="--")
+for (name, values), linestyle in zip(eigenvalues.items(), ["-", "--", "-", "--"]):
+    ax_sharpness.plot(monitored_steps, values, linestyle=linestyle, label=name)
+ax_sharpness.axhline(2 / lr, color="black", linestyle=":")
 ax_sharpness.set_title("Largest eigenvalue")
-ax_sharpness.legend()
+ax_sharpness.legend(loc="upper left")
 for ax in (ax_loss, ax_sharpness):
     ax.set_xlabel("Step")
 plt.tight_layout()
 
 # %%
-# The sharpness rises above the dashed line. Gradient descent then becomes
+# The sharpness rises above the dotted line. Gradient descent then becomes
 # unstable: the loss jumps up, and from then on the sharpness moves around the
-# dashed line. KFAC's largest eigenvalue moves like the sharpness, but is smaller,
-# mostly because KFAC neglects the curvature between layers.
+# dotted line.
+#
+# After the first steps, the GGN's largest eigenvalue is nearly the sharpness.
+# Those of KFAC and EKFAC move like it, but are smaller, mostly because both
+# neglect the curvature between layers.
 #
 # What is compiled again
 # ----------------------
