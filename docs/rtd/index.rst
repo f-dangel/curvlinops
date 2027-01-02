@@ -14,7 +14,6 @@ Installation
 	:caption: Getting started
 
 	usage
-	compile
 
 
 .. toctree::

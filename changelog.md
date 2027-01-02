@@ -27,7 +27,7 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 - Create linear operators in every iteration, e.g. of a training loop, and
   compute with them, while tracing and compiling happen only once. See the new
-  documentation page "Compiling with `torch.compile`"
+  tutorial "Compiling with `torch.compile`"
   ([PR](https://github.com/f-dangel/curvlinops/pull/359)):
   ```python
   matvec = torch.compile(lambda linop, v: linop @ v)
