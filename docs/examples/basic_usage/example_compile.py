@@ -137,7 +137,8 @@ plt.tight_layout()
 # %%
 # The sharpness rises above the dashed line. Gradient descent then becomes
 # unstable: the loss jumps up, and from then on the sharpness moves around the
-# dashed line. KFAC's largest eigenvalue is smaller, and moves like the sharpness.
+# dashed line. KFAC's largest eigenvalue moves like the sharpness, but is smaller,
+# mostly because KFAC neglects the curvature between layers.
 #
 # What is compiled again
 # ----------------------
