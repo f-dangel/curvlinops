@@ -30,12 +30,7 @@ from torch.nn import CrossEntropyLoss, Linear, Sequential, Tanh
 from torch.optim import SGD
 from tueplots import bundles
 
-from curvlinops import (
-    FisherType,
-    GGNLinearOperator,
-    HessianLinearOperator,
-    KFACLinearOperator,
-)
+from curvlinops import GGNLinearOperator, HessianLinearOperator, KFACLinearOperator
 from curvlinops.examples import power_method
 
 # make deterministic
@@ -139,11 +134,7 @@ for name, cls in [("Hessian", HessianLinearOperator), ("GGN", GGNLinearOperator)
 # the parameter values and the data:
 
 computer = KFACLinearOperator.computer(
-    model,
-    loss_func,
-    fisher_type=FisherType.TYPE2,
-    backend="make_fx",
-    check_deterministic=False,
+    model, loss_func, backend="make_fx", check_deterministic=False
 )
 
 # %%
@@ -169,7 +160,9 @@ uncompiled = partial(linop.__matmul__, v)
 compare("KFAC product", compiled, uncompiled)
 
 # %%
-# How much compiling gains depends on your machine and your model.
+# How much compiling gains depends on your machine and your model. The
+# :ref:`benchmark tutorial <sphx_glr_basic_usage_example_benchmark.py>` compares
+# compiled and uncompiled linear operators on larger models and a GPU.
 #
 # Training
 # --------
