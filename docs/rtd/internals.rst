@@ -14,4 +14,4 @@ GGN-related
 EKFAC-related
 -------------
 
-.. autofunction:: curvlinops.computers.ekfac.compute_eigenvalue_correction_linear_weight_sharing
+.. autofunction:: curvlinops.computers.ekfac_hooks.compute_eigenvalue_correction_linear_weight_sharing
