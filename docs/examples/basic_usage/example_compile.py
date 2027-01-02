@@ -174,7 +174,7 @@ compare("KFAC product", compiled, uncompiled)
 # we train inside ``set_stance("fail_on_recompile")``, which makes PyTorch raise an
 # error if it would have to compile again.
 
-losses, monitored_steps, times = [], [], []
+losses, monitored_steps = [], []
 eigenvalues = {"Hessian": [], "GGN": [], "KFAC": []}
 
 with torch.compiler.set_stance("fail_on_recompile"):
@@ -185,7 +185,6 @@ with torch.compiler.set_stance("fail_on_recompile"):
         losses.append(loss.item())
 
         if step % 5 == 0:
-            start = perf_counter()
             linops = {
                 "Hessian": HessianLinearOperator(
                     model, loss_func, params, data, check_deterministic=False
@@ -200,18 +199,14 @@ with torch.compiler.set_stance("fail_on_recompile"):
                     partial(matvec, linop), linop.shape[1], tol=1e-6
                 )
                 eigenvalues[name].append(eigenvalue.item())
-            times.append(perf_counter() - start)
             monitored_steps.append(step)
 
         optimizer.step()
 
 # %%
 # Training ran without an error, so nothing was compiled again, although all linear
-# operators were new:
-
-print(f"Monitoring took {1e3 * median(times):.0f} ms (median).")
-
-# %%
+# operators were new.
+#
 # Here is what we monitored. The dotted line is at two divided by the learning
 # rate.
 
