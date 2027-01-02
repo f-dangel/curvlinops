@@ -24,49 +24,57 @@ from curvlinops import (
 )
 from curvlinops.examples import IdentityLinearOperator
 from curvlinops.utils import allclose_report
+from test.utils import eye_like
 
 MODEL = Sequential(Linear(6, 4), ReLU(), Linear(4, 3))
 
 
-# Create a linear operator for ``MODEL`` with new parameter values and new data
-def _new(linop_cls, with_loss: bool = True, num_batches: int = 2, **kwargs):
+# Create new parameter values and new data for ``MODEL``
+def _new_params_and_data(num_batches: int):
     params = {name: rand(*p.shape) for name, p in MODEL.named_parameters()}
     data = [(rand(5, 6), randint(0, 3, (5,))) for _ in range(num_batches)]
+    return params, data
+
+
+# Create a linear operator for ``MODEL`` with new parameter values and new data
+def _new(linop_cls, num_batches: int, with_loss: bool = True, **kwargs):
+    params, data = _new_params_and_data(num_batches)
     model_and_loss = (MODEL, CrossEntropyLoss()) if with_loss else (MODEL,)
     return linop_cls(*model_and_loss, params, data, check_deterministic=False, **kwargs)
 
 
 # Create a GGN plus the identity, which is positive definite, with new values
-def _new_damped_ggn():
-    ggn = _new(GGNLinearOperator)
+def _new_damped_ggn(num_batches: int):
+    ggn = _new(GGNLinearOperator, num_batches)
     shapes = [p.shape for p in MODEL.parameters()]
     return ggn + IdentityLinearOperator(shapes, ggn.device, ggn.dtype)
 
 
 # Every public linear operator, except ``LSMRInverseLinearOperator``, which cannot
-# be compiled
+# be compiled. Each function takes the number of batches. It is fixed for the
+# Jacobians, whose shape depends on it, and for KFOC, which supports one batch
 CASES = {
-    "Hessian": lambda: _new(HessianLinearOperator),
-    "GGN": lambda: _new(GGNLinearOperator),
-    "GGN-MC": lambda: _new(GGNLinearOperator, mc_samples=2),
-    "EF": lambda: _new(EFLinearOperator),
-    "Jacobian": lambda: _new(JacobianLinearOperator, with_loss=False),
-    "transposed-Jacobian": lambda: _new(
-        TransposedJacobianLinearOperator, with_loss=False
+    "Hessian": lambda n: _new(HessianLinearOperator, n),
+    "GGN": lambda n: _new(GGNLinearOperator, n),
+    "GGN-MC": lambda n: _new(GGNLinearOperator, n, mc_samples=2),
+    "EF": lambda n: _new(EFLinearOperator, n),
+    "Jacobian": lambda n: _new(JacobianLinearOperator, 2, with_loss=False),
+    "transposed-Jacobian": lambda n: _new(
+        TransposedJacobianLinearOperator, 2, with_loss=False
     ),
-    "GGN-diagonal": lambda: _new(GGNDiagonalLinearOperator),
-    "KFAC": lambda: _new(KFACLinearOperator),
-    "EKFAC": lambda: _new(EKFACLinearOperator),
-    "KFOC": lambda: _new(KFOCLinearOperator, num_batches=1),
-    "KFAC-inverse": lambda: _new(KFACLinearOperator).inverse(damping=1e-2),
-    "CG-inverse": lambda: CGInverseLinearOperator(
-        _new_damped_ggn(), max_iter=5, max_tridiag_iter=0
+    "GGN-diagonal": lambda n: _new(GGNDiagonalLinearOperator, n),
+    "KFAC": lambda n: _new(KFACLinearOperator, n),
+    "EKFAC": lambda n: _new(EKFACLinearOperator, n),
+    "KFOC": lambda n: _new(KFOCLinearOperator, 1),
+    "KFAC-inverse": lambda n: _new(KFACLinearOperator, n).inverse(damping=1e-2),
+    "CG-inverse": lambda n: CGInverseLinearOperator(
+        _new_damped_ggn(n), max_iter=5, max_tridiag_iter=0
     ),
-    "Neumann-inverse": lambda: NeumannInverseLinearOperator(
-        _new(GGNLinearOperator), num_terms=5, scale=1e-2
+    "Neumann-inverse": lambda n: NeumannInverseLinearOperator(
+        _new(GGNLinearOperator, n), num_terms=5, scale=1e-2
     ),
-    "submatrix": lambda: SubmatrixLinearOperator(
-        _new(HessianLinearOperator), [0, 3, 5], [1, 2, 7]
+    "submatrix": lambda n: SubmatrixLinearOperator(
+        _new(HessianLinearOperator, n), [0, 3, 5], [1, 2, 7]
     ),
 }
 
@@ -75,12 +83,12 @@ CASES = {
 def test_new_linop_compiles_nothing(new_linop):
     """A compiled product is not compiled again for a new linear operator.
 
-    The new linear operator has other parameter values and other data, of the
-    same shapes.
+    The new linear operator has other parameter values, other data, and another
+    number of batches.
 
     Args:
         new_linop: Function that creates a linear operator with new parameter
-            values and new data.
+            values and new data from the number of batches.
     """
     manual_seed(0)
     reset_compiler()
@@ -89,7 +97,7 @@ def test_new_linop_compiles_nothing(new_linop):
     backend = Mock(side_effect=lambda graph, example_inputs: graph.forward)
     matvec = torch_compile(lambda linop, v: linop @ v, backend=backend)
 
-    first, second = new_linop(), new_linop()
+    first, second = new_linop(2), new_linop(7)
     v = rand(first.shape[1])
 
     matvec(first, v)
@@ -105,3 +113,31 @@ def test_new_linop_compiles_nothing(new_linop):
     # vector, so the product is compiled again
     matvec(second, rand(second.shape[1], 3))
     assert backend.call_count > num_graphs
+
+
+@mark.parametrize("linop_cls", [KFACLinearOperator, EKFACLinearOperator])
+def test_from_computer_compiles_once(linop_cls):
+    """A compiled ``from_computer`` is not compiled again for new parameters and data.
+
+    The new data also has another number of batches.
+
+    Args:
+        linop_cls: The linear operator's class.
+    """
+    manual_seed(0)
+    reset_compiler()
+    backend = Mock(side_effect=lambda graph, example_inputs: graph.forward)
+    from_computer = torch_compile(linop_cls.from_computer, backend=backend)
+    computer = linop_cls.computer(
+        MODEL, CrossEntropyLoss(), backend="make_fx", check_deterministic=False
+    )
+
+    from_computer(computer, *_new_params_and_data(2))
+    num_graphs = backend.call_count
+    assert num_graphs > 0
+
+    params, data = _new_params_and_data(7)
+    linop = from_computer(computer, params, data)
+    expected = linop_cls.from_computer(computer, params, data)
+    assert allclose_report(linop @ eye_like(linop), expected @ eye_like(expected))
+    assert backend.call_count == num_graphs

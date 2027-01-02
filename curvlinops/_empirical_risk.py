@@ -7,6 +7,7 @@ from warnings import warn
 
 from torch import Tensor, device, dtype, tensor, zeros_like
 from torch.autograd import grad
+from torch.compiler import disable
 from torch.func import grad_and_value
 from torch.nn import Module
 from torch.utils._pytree import tree_map_
@@ -363,6 +364,9 @@ class _EmpiricalRiskMixin:
             num_data += batch_size
             yield X, y, batch_size / num_data
 
+    # Not compiled: ``weight`` is a Python number that changes with every batch,
+    # and ``torch.compile`` would compile again for each of its values
+    @disable
     def _accumulate_(
         self, total: Any, batch: Any, weight: float, average: bool | None = None
     ) -> None:
