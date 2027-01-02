@@ -6,8 +6,9 @@ from pytest import mark
 from torch import compile as torch_compile
 from torch import manual_seed, rand, randint
 from torch.compiler import reset as reset_compiler
+from torch.compiler import set_stance
 from torch.nn import CrossEntropyLoss, Linear, ReLU, Sequential
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, TensorDataset
 
 from curvlinops import (
     CGInverseLinearOperator,
@@ -31,11 +32,14 @@ from test.utils import eye_like
 MODEL = Sequential(Linear(6, 4), ReLU(), Linear(4, 3))
 
 
-# Create new parameter values and new data for ``MODEL``
-def _new_params_and_data(num_batches: int):
+# Create new parameter values and new data for ``MODEL``, as a list of batches or
+# as a ``DataLoader``
+def _new_params_and_data(num_batches: int, loader: bool = False):
     params = {name: rand(*p.shape) for name, p in MODEL.named_parameters()}
-    data = [(rand(5, 6), randint(0, 3, (5,))) for _ in range(num_batches)]
-    return params, data
+    num_data = 5 * num_batches
+    dataset = TensorDataset(rand(num_data, 6), randint(0, 3, (num_data,)))
+    data = DataLoader(dataset, batch_size=5)
+    return params, data if loader else list(data)
 
 
 # Create a linear operator for ``MODEL`` with new parameter values and new data
@@ -109,7 +113,9 @@ def test_new_linop_compiles_nothing(new_linop):
 
     # ``second @ v`` first, so that random draws are the same in both products
     expected = second @ v
-    assert allclose_report(matvec(second, v), expected)
+    # Tracing a function again does not always compile a graph, but it raises here
+    with set_stance("fail_on_recompile"):
+        assert allclose_report(matvec(second, v), expected)
     assert backend.call_count == num_graphs
 
     # Control: the mock notices a compilation. A matrix has another shape than a
@@ -118,14 +124,22 @@ def test_new_linop_compiles_nothing(new_linop):
     assert backend.call_count > num_graphs
 
 
-@mark.parametrize("linop_cls", [KFACLinearOperator, EKFACLinearOperator])
-def test_from_computer_compiles_once(linop_cls):
-    """A compiled ``from_computer`` is not compiled again for new parameters and data.
+# The two common ways to pass data, each with the numbers of batches of the first
+# and of the second linear operator. ``torch.compile`` traces ``from_computer``
+# again for a list with another number of batches
+DATA = {"one batch in a list": (False, 1, 1), "DataLoader": (True, 2, 7)}
 
-    The new data also has another number of batches.
+
+@mark.parametrize("loader, num_batches1, num_batches2", DATA.values(), ids=DATA.keys())
+@mark.parametrize("linop_cls", [KFACLinearOperator, EKFACLinearOperator])
+def test_from_computer_compiles_once(linop_cls, loader, num_batches1, num_batches2):
+    """A compiled ``from_computer`` is not compiled again for new parameters and data.
 
     Args:
         linop_cls: The linear operator's class.
+        loader: Whether the data is a ``DataLoader`` or a list of batches.
+        num_batches1: Number of batches of the first linear operator.
+        num_batches2: Number of batches of the second linear operator.
     """
     manual_seed(0)
     reset_compiler()
@@ -135,12 +149,13 @@ def test_from_computer_compiles_once(linop_cls):
         MODEL, CrossEntropyLoss(), backend="make_fx", check_deterministic=False
     )
 
-    from_computer(computer, *_new_params_and_data(2))
+    from_computer(computer, *_new_params_and_data(num_batches1, loader=loader))
     num_graphs = backend.call_count
     assert num_graphs > 0
 
-    params, data = _new_params_and_data(7)
-    linop = from_computer(computer, params, data)
+    params, data = _new_params_and_data(num_batches2, loader=loader)
+    with set_stance("fail_on_recompile"):
+        linop = from_computer(computer, params, data)
     expected = linop_cls.from_computer(computer, params, data)
     assert allclose_report(linop @ eye_like(linop), expected @ eye_like(expected))
     assert backend.call_count == num_graphs
