@@ -7,32 +7,39 @@ see gradient descent at the *edge of stability*
 (`Cohen et al., 2021 <https://arxiv.org/abs/2103.00065>`_): the sharpness rises
 during training until gradient descent becomes unstable, and then stays around
 two divided by the learning rate. We also monitor the largest eigenvalues of the
-GGN, KFAC and EKFAC, to see how well these curvature approximations follow the
+GGN and KFAC, to see how well these curvature approximations follow the
 sharpness.
 
 Monitoring needs new linear operators every time, because the parameters change.
 We set this up such that tracing the model, and compiling with
-:func:`torch.compile`, happen only the first time.
+:func:`torch.compile`, happen only once, before training.
 
 First, the imports.
 """
 
+from collections.abc import Callable
 from functools import partial
+from shutil import which
 from statistics import median
 from time import perf_counter
 
 import matplotlib.pyplot as plt
 import torch
-from torch import manual_seed, nn, rand
+from torch import manual_seed, rand
+from torch.nn import CrossEntropyLoss, Linear, Sequential, Tanh
+from torch.optim import SGD
+from tueplots import bundles
 
 from curvlinops import (
-    EKFACLinearOperator,
     FisherType,
     GGNLinearOperator,
     HessianLinearOperator,
     KFACLinearOperator,
 )
 from curvlinops.examples import power_method
+
+# Use LaTeX if available
+USETEX = which("latex") is not None
 
 # make deterministic
 manual_seed(0)
@@ -46,13 +53,13 @@ manual_seed(0)
 N, D_in, D_hidden, C = 512, 20, 64, 10
 
 
-def make_mlp() -> nn.Sequential:
+def make_mlp() -> Sequential:
     """Create an MLP.
 
     Returns:
         The MLP.
     """
-    return nn.Sequential(nn.Linear(D_in, D_hidden), nn.Tanh(), nn.Linear(D_hidden, C))
+    return Sequential(Linear(D_in, D_hidden), Tanh(), Linear(D_hidden, C))
 
 
 X = rand(N, D_in)
@@ -61,10 +68,10 @@ data = [(X, y)]
 
 model = make_mlp()
 params = dict(model.named_parameters())
-loss_func = nn.CrossEntropyLoss()
+loss_func = CrossEntropyLoss()
 
 lr = 0.5
-optimizer = torch.optim.SGD(model.parameters(), lr=lr)
+optimizer = SGD(model.parameters(), lr=lr)
 
 # %%
 # Compiled matrix-vector product
@@ -76,28 +83,101 @@ optimizer = torch.optim.SGD(model.parameters(), lr=lr)
 matvec = torch.compile(lambda linop, v: linop @ v)
 
 # %%
-# KFAC and EKFAC with ``backend="make_fx"`` trace the model. To trace only once, we
-# create a computer for each, which holds everything that does not depend on the
-# parameter values and the data. During training, we create the linear operators
-# from the computers:
+# To see what compiling costs and gains, we will time computations with the
+# following function. The first compiled call compiles, so we time it separately.
+# Then we take the median over 50 calls, compiled and uncompiled:
 
-computer_kwargs = {
-    "fisher_type": FisherType.TYPE2,
-    "backend": "make_fx",
-    "check_deterministic": False,
-}
-kfac_computer = KFACLinearOperator.computer(model, loss_func, **computer_kwargs)
-ekfac_computer = EKFACLinearOperator.computer(model, loss_func, **computer_kwargs)
+
+def compare(
+    what: str, compiled: Callable[[], object], uncompiled: Callable[[], object]
+):
+    """Time a computation, compiled and uncompiled, and print the result.
+
+    Args:
+        what: Name of the computation.
+        compiled: Function that runs the compiled computation.
+        uncompiled: Function that runs the uncompiled computation.
+    """
+    start = perf_counter()
+    compiled()
+    first = perf_counter() - start
+
+    medians = []
+    for func in (compiled, uncompiled):
+        durations = []
+        for _ in range(50):
+            start = perf_counter()
+            func()
+            durations.append(perf_counter() - start)
+        medians.append(1e3 * median(durations))
+
+    print(f"{what:<13}{first:>9.1f} s {medians[0]:>8.2f} ms {medians[1]:>8.2f} ms")
+
+
+header = f"{'':<13}{'first call':>11} {'compiled':>11} {'uncompiled':>11}"
+
+# %%
+# The Hessian and the GGN compute nothing when they are created. Their
+# matrix-vector product does all the work:
+
+print(header)
+for name, cls in [("Hessian", HessianLinearOperator), ("GGN", GGNLinearOperator)]:
+    linop = cls(model, loss_func, params, data, check_deterministic=False)
+    v = rand(linop.shape[1])
+    compare(f"{name} product", partial(matvec, linop, v), partial(linop.__matmul__, v))
+
+# %%
+# After the first call, the compiled product is faster than the uncompiled one.
+#
+# Compiled Kronecker factors
+# --------------------------
+# KFAC computes its Kronecker factors from the data when it is created. With
+# ``backend="make_fx"``, it traces the model for this. To trace only once, we
+# create a computer, which holds everything that does not depend on the parameter
+# values and the data:
+
+computer = KFACLinearOperator.computer(
+    model,
+    loss_func,
+    fisher_type=FisherType.TYPE2,
+    backend="make_fx",
+    check_deterministic=False,
+)
+
+# %%
+# During training, we create the linear operators from the computer. We compile
+# the function that does this, and with it the computation of the Kronecker
+# factors:
+
+new_kfac = torch.compile(KFACLinearOperator.from_computer)
+
+# %%
+# Again, we compare. KFAC's matrix-vector product uses the compiled ``matvec``
+# from above:
+
+print(header)
+compare(
+    "KFAC factors",
+    partial(new_kfac, computer, params, data),
+    partial(KFACLinearOperator.from_computer, computer, params, data),
+)
+linop = new_kfac(computer, params, data)
+v = rand(linop.shape[1])
+compare("KFAC product", partial(matvec, linop, v), partial(linop.__matmul__, v))
+
+# %%
+# Compiling the Kronecker factors does not pay off for a model as small as ours. We
+# do it anyway, to show that it also happens only once.
 
 # %%
 # Training
 # --------
-# Every fifth step, we create the four linear operators for the current
+# Every fifth step, we create the three linear operators for the current
 # parameters, and compute their largest eigenvalues with power iteration, which
 # multiplies a linear operator onto up to 100 vectors.
 
 losses, monitored_steps, times = [], [], []
-eigenvalues = {"Hessian": [], "GGN": [], "KFAC": [], "EKFAC": []}
+eigenvalues = {"Hessian": [], "GGN": [], "KFAC": []}
 
 for step in range(200):
     optimizer.zero_grad()
@@ -114,8 +194,7 @@ for step in range(200):
             "GGN": GGNLinearOperator(
                 model, loss_func, params, data, check_deterministic=False
             ),
-            "KFAC": KFACLinearOperator.from_computer(kfac_computer, params, data),
-            "EKFAC": EKFACLinearOperator.from_computer(ekfac_computer, params, data),
+            "KFAC": new_kfac(computer, params, data),
         }
         for name, linop in linops.items():
             eigenvalue, _ = power_method(
@@ -128,27 +207,29 @@ for step in range(200):
     optimizer.step()
 
 # %%
-# Only the first time traces and compiles. All others re-use the result, although
-# their linear operators are new:
+# All linear operators were new, but nothing was traced or compiled again:
 
-print(f"Monitoring took {times[0]:.1f} s the first time.")
-print(f"After that, it took {1e3 * median(times[1:]):.0f} ms (median).")
+print(f"Monitoring took {1e3 * median(times):.0f} ms (median).")
+print(f"The slowest time took {1e3 * max(times):.0f} ms.")
 
 # %%
 # Here is what we monitored. The dotted line is at two divided by the learning
 # rate.
 
-fig, (ax_loss, ax_sharpness) = plt.subplots(ncols=2, figsize=(9, 3))
-ax_loss.semilogy(losses)
-ax_loss.set_title("Loss")
-for (name, values), linestyle in zip(eigenvalues.items(), ["-", "--", "-", "--"]):
-    ax_sharpness.plot(monitored_steps, values, linestyle=linestyle, label=name)
-ax_sharpness.axhline(2 / lr, color="black", linestyle=":")
-ax_sharpness.set_title("Largest eigenvalue")
-ax_sharpness.legend(loc="upper left")
-for ax in (ax_loss, ax_sharpness):
-    ax.set_xlabel("Step")
-plt.tight_layout()
+# use `tueplots` to make the plot look pretty
+plot_config = bundles.icml2024(column="full", ncols=2, usetex=USETEX)
+
+with plt.rc_context(plot_config):
+    fig, (ax_loss, ax_sharpness) = plt.subplots(ncols=2)
+    ax_loss.semilogy(losses)
+    ax_loss.set_ylabel("Loss")
+    for (name, values), linestyle in zip(eigenvalues.items(), ["-", "--", "-"]):
+        ax_sharpness.plot(monitored_steps, values, linestyle=linestyle, label=name)
+    ax_sharpness.axhline(2 / lr, color="black", linestyle=":")
+    ax_sharpness.set_ylabel("Largest eigenvalue")
+    ax_sharpness.legend()
+    for ax in (ax_loss, ax_sharpness):
+        ax.set_xlabel("Step")
 
 # %%
 # The sharpness rises above the dotted line. Gradient descent then becomes
@@ -156,8 +237,8 @@ plt.tight_layout()
 # dotted line.
 #
 # After the first steps, the GGN's largest eigenvalue is nearly the sharpness.
-# Those of KFAC and EKFAC move like it, but are smaller, mostly because both
-# neglect the curvature between layers.
+# That of KFAC moves like it, but is smaller, mostly because KFAC neglects the
+# curvature between layers.
 #
 # What is compiled again
 # ----------------------
