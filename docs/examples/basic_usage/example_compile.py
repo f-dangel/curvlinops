@@ -1,5 +1,5 @@
-r"""Monitoring the sharpness during training
-========================================
+r"""Compilation (monitoring the sharpness)
+======================================
 
 In this tutorial we train a neural network with gradient descent and monitor the
 sharpness, that is the largest eigenvalue of the Hessian, during training. We will
