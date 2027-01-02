@@ -12,7 +12,9 @@ Provides:
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, MutableMapping
+from contextlib import ExitStack
+from functools import partial
 from math import sqrt
 
 from einops import einsum
@@ -25,7 +27,7 @@ from curvlinops._torch_base import PyTorchLinearOperator
 from curvlinops.computers._base import ParamGroup, ParamGroupKey, _BaseKFACComputer
 from curvlinops.computers.io_collector import LayerIO
 from curvlinops.kfac_utils import FisherType, KFACType
-from curvlinops.utils import _assert_single_element, _make_fx, fork_rng_with_seed
+from curvlinops.utils import _make_fx, fork_rng_with_seed
 
 
 class _RearrangedGGNLinearOperator(PyTorchLinearOperator):
@@ -201,38 +203,32 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
     rank-1 Kronecker factors from the top singular pair of the rearranged
     operator.
 
-    Requires ``FisherType`` in ``{TYPE2, MC}``, ``KFACType.EXPAND``, and
-    exactly one batch in ``data``. The first two preconditions fail at
-    construction, the third in ``compute``.
+    Requires ``FisherType`` in ``{TYPE2, MC}`` and ``KFACType.EXPAND``. Both
+    preconditions fail at construction.
+
+    Only one batch is kept in memory. In exchange, every matrix product of every
+    layer's SVD is a pass over the data, unless the data is one batch, which is
+    passed through the network once.
     """
 
     _SUPPORTED_FISHER_TYPE: tuple[FisherType, ...] = (FisherType.TYPE2, FisherType.MC)
     _SUPPORTED_KFAC_APPROX: tuple[KFACType, ...] = (KFACType.EXPAND,)
 
-    def _compute(
-        self,
-    ) -> tuple[
-        dict[ParamGroupKey, Tensor], dict[ParamGroupKey, Tensor], list[ParamGroup]
-    ]:
-        """Compute KFOC's Frobenius-optimal Kronecker factors.
+    def _trace_populate(
+        self, X: Tensor | MutableMapping, y: Tensor
+    ) -> tuple[LayerIO, Callable]:
+        """Trace the collection of a batch's layer inputs and output gradients.
 
-        Runs one forward+backward pass to collect per-layer activations and
-        output gradients, forms per-sample ``vec(W)`` gradients, and extracts
-        the top rank-one Kronecker factors via SVD per parameter group. For
-        bias-only groups (no Kronecker structure), stores the exact bias GGN
-        block, which is the Frobenius optimum for a single-factor approximation.
+        Traces only batch sizes that were not traced before.
+
+        Args:
+            X: Input batch.
+            y: Target batch.
 
         Returns:
-            Tuple of ``(input_covariances, gradient_covariances, mapping)``.
+            The :class:`LayerIO` for the batch's size and its traced ``populate``,
+            ``(params, X, y) -> (layer_inputs, layer_output_grads)``.
         """
-        _assert_single_element(self._data)
-        # Use ``_loop_over_data`` so ``X`` / ``y`` land on ``self.device``
-        # — a plain ``next(iter(self._data))`` keeps them on the loader's
-        # device, which fails when the model lives on CUDA but the loader
-        # yields CPU tensors.
-        X, y, _ = next(iter(self._loop_over_data()))
-
-        # Trace only batch sizes that earlier calls of ``compute`` did not trace
         traces = self._traces.setdefault("kfoc_populate", {})
         batch_size = self._batch_size_fn(X)
         if batch_size not in traces:
@@ -247,8 +243,7 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
                 separate_weight_and_bias=self._separate_weight_and_bias,
             )
             # Trace IO collection only (the SVD per group is non-traceable due to
-            # ``svds`` + ARPACK error handling), then replay under ``no_grad`` to
-            # keep the autograd-using portion contained inside the FX graph.
+            # ``svds`` + ARPACK error handling).
             # The wrapper hides ``io.populate``'s bound ``self`` from ``make_fx``,
             # which otherwise counts it as a tracing argument.
 
@@ -257,32 +252,82 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
 
             with io.enable_param_grads(self._params):
                 traces[batch_size] = (io, _make_fx(populate)(self._params, X, y))
-        io, traced_populate = traces[batch_size]
+        return traces[batch_size]
+
+    def _compute(
+        self,
+    ) -> tuple[
+        dict[ParamGroupKey, Tensor], dict[ParamGroupKey, Tensor], list[ParamGroup]
+    ]:
+        """Compute KFOC's Frobenius-optimal Kronecker factors.
+
+        Extracts the top rank-one Kronecker factors via SVD per parameter group.
+        Every matrix product of the SVD adds up over the data. For bias-only
+        groups (no Kronecker structure), stores the exact bias GGN block, which is
+        the Frobenius optimum for a single-factor approximation.
+
+        Returns:
+            Tuple of ``(input_covariances, gradient_covariances, mapping)``.
+        """
         # Seed only for stochastic fisher types. fork_rng_with_seed isolates
         # the seed from the caller's global RNG state.
         seed = self._seed if self._fisher_type == FisherType.MC else None
-        with fork_rng_with_seed(seed), no_grad():
-            layer_inputs, layer_output_grads = traced_populate(self._params, X, y)
-        snap = io.snapshot(layer_inputs, layer_output_grads)
+        # The number and the layer inputs and output gradients of the most recent
+        # batch, and the per-sample gradients of its most recent group. With one
+        # batch, every request after the first finds them here. With several
+        # batches, the next request is for another batch, which replaces them.
+        recent: dict = {}
+
+        def accumulate(group: ParamGroup, func: Callable[[Tensor], Tensor]) -> Tensor:
+            """Add up a function of a group's per-sample gradients over the data.
+
+            Args:
+                group: The parameter group.
+                func: Function of one batch's per-sample gradients.
+
+            Returns:
+                The function's sum (average for mean reduction) over the batches.
+            """
+            key, total = tuple(group.values()), {}
+            with ExitStack() as stack:
+                for batch, (X, y, weight) in enumerate(self._loop_over_data()):
+                    if recent.get("batch") != batch:
+                        recent.clear()  # free the previous batch first
+                        if batch == 0:
+                            # A new pass through the network starts. Seeding it
+                            # makes every pass draw the same labels
+                            stack.enter_context(fork_rng_with_seed(seed))
+                        io, traced_populate = self._trace_populate(X, y)
+                        # Replay under ``no_grad`` to keep the autograd-using
+                        # portion contained inside the FX graph.
+                        with no_grad():
+                            layer_io = traced_populate(self._params, X, y)
+                        recent.update(batch=batch, snapshot=io.snapshot(*layer_io))
+                    if recent.get("group") != key:
+                        recent.pop("grads", None)  # free the previous group first
+                        grads = recent["snapshot"].per_sample_grads(group)
+                        recent.update(group=key, grads=grads)
+                    self._accumulate_(total, {key: func(recent["grads"])}, weight)
+            return total[key]
+
+        # Use ``_loop_over_data`` so ``X`` / ``y`` land on ``self.device``
+        X, y, _ = next(iter(self._loop_over_data()))
+        mapping = self._trace_populate(X, y)[0].mapping
 
         # ``S_1 (otimes) S_2`` per group; positional return matches the base
         # class slots (``input_covariances``, ``gradient_covariances``).
         first_factors: dict[ParamGroupKey, Tensor] = {}
         second_factors: dict[ParamGroupKey, Tensor] = {}
-        for group in io.mapping:
+        for group in mapping:
             group_key = tuple(group.values())
-            per_sample_grads = snap.per_sample_grads(group)
             if "W" in group:
-                _, _, d_out, d_in = per_sample_grads.shape
-                meta = [per_sample_grads.dtype, per_sample_grads.device]
-
-                def accumulate(
-                    func: Callable[[Tensor], Tensor], P: Tensor = per_sample_grads
-                ) -> Tensor:
-                    # The data is one batch, so there is nothing to add up
-                    return func(P)
-
-                op = _RearrangedGGNLinearOperator(accumulate, d_out, d_in, *meta)
+                W = self._params[group["W"]]
+                d_out = W.shape[0]
+                d_in = W.numel() // d_out + ("b" in group)
+                meta = [W.dtype, W.device]
+                op = _RearrangedGGNLinearOperator(
+                    partial(accumulate, group), d_out, d_in, *meta
+                )
                 S_1, S_2 = _top_rank_one_kron_factors(op)
                 first_factors[group_key] = S_1
                 second_factors[group_key] = S_2
@@ -290,10 +335,9 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
                 # Bias-only block: the Frobenius optimum is the exact GGN
                 # block. ``per_sample_grads`` already sums over the shared
                 # axis, so the outer product runs straight on ``[V, B, d_out]``.
-                first_factors[group_key] = einsum(
-                    per_sample_grads,
-                    per_sample_grads,
-                    "vec batch row, vec batch col -> row col",
+                first_factors[group_key] = accumulate(
+                    group,
+                    lambda b: einsum(b, b, "vec batch row, vec batch col -> row col"),
                 )
 
-        return second_factors, first_factors, io.mapping
+        return second_factors, first_factors, mapping

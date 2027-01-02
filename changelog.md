@@ -25,6 +25,11 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Added/New
 
+- `KFOCLinearOperator` supports data in several batches. Only one batch is
+  in memory at a time. In exchange, each layer needs many passes over the
+  data. Data in one batch is still passed through the model once
+  ([PR](https://github.com/f-dangel/curvlinops/pull/363))
+
 - Create linear operators in every iteration, e.g. of a training loop, and
   compute with them, while tracing and compiling happen only once. See the new
   tutorial "Compilation (monitoring the sharpness)"

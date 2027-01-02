@@ -8,20 +8,21 @@ Two semantic checks plus a few guards:
 2. **First-order optimality** (``test_kfoc_first_order_optimality``):
    KFOC's ``(S_1, S_2)`` are stationary points of
    ``||G_l - S_1 ⊗ S_2||_F²``, verified via autograd.
-3. Rank-one recovery, zero handling, multi-batch rejection, scalar-layer
-   fallback.
+3. Rank-one recovery, zero handling, several batches against one batch,
+   scalar-layer fallback.
 """
 
 from collections.abc import Iterable
 
-from pytest import mark, raises
+from pytest import MonkeyPatch, mark
 from torch import Tensor, float64, kron, manual_seed, rand, zeros
 from torch.autograd import grad
 from torch.linalg import eigvalsh
 from torch.linalg import svd as torch_svd
-from torch.nn import Linear, Module, MSELoss, Sequential
+from torch.nn import Linear, Module, MSELoss, Sequential, Tanh
 
 from curvlinops import GGNLinearOperator, KFOCLinearOperator
+from curvlinops.computers.io_collector import LayerIO
 from curvlinops.kfac_utils import FisherType
 from curvlinops.utils import allclose_report
 from test.utils import block_diagonal, change_dtype, eye_like
@@ -80,13 +81,12 @@ def _assert_kfoc_factors_match_dense_svd(case, fisher_type: FisherType):
             ``mc_samples`` and ``seed`` so the per-sample draws match.
     """
     model, loss_func, params, data, batch_size_fn = change_dtype(case, float64)
-    X, y = next(iter(data))
 
     kfoc = KFOCLinearOperator(
         model,
         loss_func,
         params,
-        [(X, y)],
+        data,
         batch_size_fn=batch_size_fn,
         check_deterministic=False,
         **_kfoc_mc_kwargs(fisher_type),
@@ -99,7 +99,7 @@ def _assert_kfoc_factors_match_dense_svd(case, fisher_type: FisherType):
         model,
         loss_func,
         params,
-        [(X, y)],
+        data,
         batch_size_fn=batch_size_fn,
         optional_linop_args=_ggn_mc_kwargs(fisher_type),
     )
@@ -291,15 +291,34 @@ def test_kfoc_handles_zero_ggn():
     assert K.abs().max().item() == 0.0
 
 
-def test_kfoc_rejects_multi_batch():
-    """Multi-batch input raises at factor computation."""
+@mark.parametrize("reduction", ["mean", "sum"])
+def test_kfoc_several_batches_match_one_batch(reduction: str, monkeypatch: MonkeyPatch):
+    """Splitting the data into batches does not change KFOC, only its cost.
+
+    One batch is passed through the network once. Several batches are passed
+    through it once per matrix product of each layer's SVD.
+
+    Args:
+        reduction: The loss function's reduction.
+        monkeypatch: Pytest fixture, used to count the passes through the network.
+    """
     manual_seed(0)
-    model = Sequential(Linear(4, 2, bias=False))
-    loss_func = MSELoss()
+    model = Sequential(Linear(4, 3), Tanh(), Linear(3, 2)).double()
+    loss_func = MSELoss(reduction=reduction)
     params = dict(model.named_parameters())
-    data = [(rand(2, 4), rand(2, 2)), (rand(3, 4), rand(3, 2))]
-    with raises(ValueError, match="more than one"):
-        KFOCLinearOperator(
+    X, y = rand(7, 4, dtype=float64), rand(7, 2, dtype=float64)
+    one_batch = [(X, y)]
+    three_batches = [(X[:4], y[:4]), (X[4:6], y[4:6]), (X[6:], y[6:])]
+
+    passes, snapshot = [], LayerIO.snapshot
+    monkeypatch.setattr(
+        LayerIO, "snapshot", lambda *args: passes.append(1) or snapshot(*args)
+    )
+
+    matrices = []
+    for data in [one_batch, three_batches]:
+        passes.clear()
+        kfoc = KFOCLinearOperator(
             model,
             loss_func,
             params,
@@ -307,6 +326,9 @@ def test_kfoc_rejects_multi_batch():
             fisher_type=FisherType.TYPE2,
             check_deterministic=False,
         )
+        matrices.append(kfoc @ eye_like(kfoc))
+        assert (len(passes) == 1) == (data is one_batch)
+    assert allclose_report(*matrices)
 
 
 @mark.parametrize("d_in,d_out", [(4, 1), (1, 3)], ids=["scalar_out", "scalar_in"])

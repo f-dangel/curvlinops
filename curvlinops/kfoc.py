@@ -28,8 +28,12 @@ class KFOCLinearOperator(KFACLinearOperator):
     symmetrized.
 
     Scope:
-        - Single-batch data only (``len(list(data)) == 1``).
         - ``fisher_type`` in ``{FisherType.TYPE2, FisherType.MC}``.
+
+    Cost:
+        Only one batch is kept in memory. In exchange, data in several batches
+        is passed through the network once per matrix product of each layer's
+        SVD (dozens per layer). Data in one batch is passed through it once.
 
     References:
         - Schnaus, D., Lee, J., Triebel, R. (2021). "Kronecker-Factored Optimal
@@ -65,7 +69,8 @@ class KFOCLinearOperator(KFACLinearOperator):
                 ``nn.Module``.
             loss_func: The loss function.
             params: Parameter dict.
-            data: Iterable of a single ``(X, y)`` batch.
+            data: Iterable of ``(X, y)`` batches. One batch is much cheaper than
+                several (see the class's note on cost).
             progressbar: Whether to show a progress bar.
             check_deterministic: Whether to check that the data and model are
                 deterministic, which makes additional passes over the data. If
