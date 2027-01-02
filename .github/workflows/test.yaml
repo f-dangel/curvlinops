@@ -12,11 +12,13 @@ concurrency:
 
 jobs:
   tests:
-    name: "Python ${{ matrix.python-version }}"
+    name: "Python ${{ matrix.python-version }}, PyTorch ${{ matrix.torch }}"
     runs-on: ubuntu-latest
     strategy:
       matrix:
         python-version: ["3.12"]
+        # The newest PyTorch, and the oldest one that pyproject.toml allows
+        torch: ["newest", "2.11"]
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-python@v5
@@ -26,19 +28,20 @@ jobs:
     - name: Install Dependencies
       # PyTorch without the GPU libraries, because the runner has no GPU
       run: |
-        uv pip install --system --torch-backend cpu -e ".[test]"
+        uv pip install --system --torch-backend cpu -e ".[test]" ${{ matrix.torch != 'newest' && format('"torch=={0}.*"', matrix.torch) || '' }}
     - name: Restore pytest cache
       uses: actions/cache@v4
       with:
         path: .pytest_cache
-        key: pytest-cache-${{ github.ref }}-${{ matrix.python-version }}
+        key: pytest-cache-${{ github.ref }}-${{ matrix.python-version }}-${{ matrix.torch }}
         restore-keys: |
-          pytest-cache-refs/heads/main-${{ matrix.python-version }}
+          pytest-cache-refs/heads/main-${{ matrix.python-version }}-${{ matrix.torch }}
     - name: Run test
       run: |
         make test
 
     - name: Test coveralls - python ${{ matrix.python-version }}
+      if: matrix.torch == 'newest'
       run: coveralls --service=github
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
