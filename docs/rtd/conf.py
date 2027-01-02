@@ -16,6 +16,13 @@
 # import sys
 # sys.path.insert(0, os.path.abspath('.'))
 
+from warnings import filterwarnings
+
+# PyTorch warns about its own use of `torch.jit.script` when it traces or compiles.
+# Keep this warning out of the tutorials' outputs
+filterwarnings(
+    "ignore", message="`torch.jit.script` is deprecated", category=FutureWarning
+)
 
 # -- Project information -----------------------------------------------------
 

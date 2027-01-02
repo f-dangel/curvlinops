@@ -38,11 +38,11 @@ from curvlinops import (
 )
 from curvlinops.examples import power_method
 
-# Use LaTeX if available
-USETEX = which("latex") is not None
-
 # make deterministic
 manual_seed(0)
+
+# Use LaTeX if available
+USETEX = which("latex") is not None
 
 # %%
 # Setup
@@ -91,7 +91,7 @@ matvec = torch.compile(lambda linop, v: linop @ v)
 def compare(
     what: str, compiled: Callable[[], object], uncompiled: Callable[[], object]
 ):
-    """Time a computation, compiled and uncompiled, and print the result.
+    """Time a computation on CPU, compiled and uncompiled, and print the result.
 
     Args:
         what: Name of the computation.
@@ -111,30 +111,32 @@ def compare(
             durations.append(perf_counter() - start)
         medians.append(1e3 * median(durations))
 
-    print(f"{what:<13}{first:>9.1f} s {medians[0]:>8.2f} ms {medians[1]:>8.2f} ms")
+    print(f"{what:<16}{first:>8.1f} s {medians[0]:>8.2f} ms {medians[1]:>8.2f} ms")
 
 
-header = f"{'':<13}{'first call':>11} {'compiled':>11} {'uncompiled':>11}"
+header = f"{'':<16}{'first call':>10} {'compiled':>11} {'uncompiled':>11}"
 
 # %%
-# The Hessian and the GGN compute nothing when they are created. Their
-# matrix-vector product does all the work:
+# Let's measure the Hessian's and the GGN's multiplications:
 
 print(header)
 for name, cls in [("Hessian", HessianLinearOperator), ("GGN", GGNLinearOperator)]:
     linop = cls(model, loss_func, params, data, check_deterministic=False)
     v = rand(linop.shape[1])
-    compare(f"{name} product", partial(matvec, linop, v), partial(linop.__matmul__, v))
+    compiled = partial(matvec, linop, v)
+    uncompiled = partial(linop.__matmul__, v)
+    compare(f"{name} product", compiled, uncompiled)
 
 # %%
 # After the first call, the compiled product is faster than the uncompiled one.
+# However, we also pay initial compile time.
 #
 # Compiled Kronecker factors
 # --------------------------
 # KFAC computes its Kronecker factors from the data when it is created. With
-# ``backend="make_fx"``, it traces the model for this. To trace only once, we
-# create a computer, which holds everything that does not depend on the parameter
-# values and the data:
+# ``backend="make_fx"``, it traces the model for this, which is expensive. To trace
+# only once, we create a computer, which holds everything that does not depend on
+# the parameter values and the data:
 
 computer = KFACLinearOperator.computer(
     model,
@@ -156,20 +158,19 @@ new_kfac = torch.compile(KFACLinearOperator.from_computer)
 # from above:
 
 print(header)
-compare(
-    "KFAC factors",
-    partial(new_kfac, computer, params, data),
-    partial(KFACLinearOperator.from_computer, computer, params, data),
-)
+compiled = partial(new_kfac, computer, params, data)
+uncompiled = partial(KFACLinearOperator.from_computer, computer, params, data)
+compare("KFAC factors", compiled, uncompiled)
+
 linop = new_kfac(computer, params, data)
 v = rand(linop.shape[1])
-compare("KFAC product", partial(matvec, linop, v), partial(linop.__matmul__, v))
+compiled = partial(matvec, linop, v)
+uncompiled = partial(linop.__matmul__, v)
+compare("KFAC product", compiled, uncompiled)
 
 # %%
-# Compiling the Kronecker factors does not pay off for a model as small as ours. We
-# do it anyway, to show that it also happens only once.
-
-# %%
+# How much compiling gains depends on your machine and your model.
+#
 # Training
 # --------
 # Every fifth step, we create the three linear operators for the current
