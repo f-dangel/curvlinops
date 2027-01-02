@@ -166,45 +166,50 @@ compare("KFAC product", compiled, uncompiled)
 #
 # Training
 # --------
-# Every fifth step, we create the three linear operators for the current
-# parameters, and compute their largest eigenvalues with power iteration, which
-# multiplies a linear operator onto up to 100 vectors.
+# We now monitor the sharpness (largest eigenvalue) of each curvature during
+# training. Every fifth step, we create the three linear operators for the current
+# parameters, and compute their largest eigenvalues with power iteration.
+#
+# Everything we need is compiled by now. To be sure that nothing is compiled again,
+# we train inside ``set_stance("fail_on_recompile")``, which makes PyTorch raise an
+# error if it would have to compile again.
 
 losses, monitored_steps, times = [], [], []
 eigenvalues = {"Hessian": [], "GGN": [], "KFAC": []}
 
-for step in range(200):
-    optimizer.zero_grad()
-    loss = loss_func(model(X), y)
-    loss.backward()
-    losses.append(loss.item())
+with torch.compiler.set_stance("fail_on_recompile"):
+    for step in range(200):
+        optimizer.zero_grad()
+        loss = loss_func(model(X), y)
+        loss.backward()
+        losses.append(loss.item())
 
-    if step % 5 == 0:
-        start = perf_counter()
-        linops = {
-            "Hessian": HessianLinearOperator(
-                model, loss_func, params, data, check_deterministic=False
-            ),
-            "GGN": GGNLinearOperator(
-                model, loss_func, params, data, check_deterministic=False
-            ),
-            "KFAC": new_kfac(computer, params, data),
-        }
-        for name, linop in linops.items():
-            eigenvalue, _ = power_method(
-                partial(matvec, linop), linop.shape[1], tol=1e-6
-            )
-            eigenvalues[name].append(eigenvalue.item())
-        times.append(perf_counter() - start)
-        monitored_steps.append(step)
+        if step % 5 == 0:
+            start = perf_counter()
+            linops = {
+                "Hessian": HessianLinearOperator(
+                    model, loss_func, params, data, check_deterministic=False
+                ),
+                "GGN": GGNLinearOperator(
+                    model, loss_func, params, data, check_deterministic=False
+                ),
+                "KFAC": new_kfac(computer, params, data),
+            }
+            for name, linop in linops.items():
+                eigenvalue, _ = power_method(
+                    partial(matvec, linop), linop.shape[1], tol=1e-6
+                )
+                eigenvalues[name].append(eigenvalue.item())
+            times.append(perf_counter() - start)
+            monitored_steps.append(step)
 
-    optimizer.step()
+        optimizer.step()
 
 # %%
-# All linear operators were new, but nothing was traced or compiled again:
+# Training ran without an error, so nothing was compiled again, although all linear
+# operators were new:
 
 print(f"Monitoring took {1e3 * median(times):.0f} ms (median).")
-print(f"The slowest time took {1e3 * max(times):.0f} ms.")
 
 # %%
 # Here is what we monitored. The dotted line is at two divided by the learning

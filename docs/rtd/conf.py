@@ -18,11 +18,9 @@
 
 from warnings import filterwarnings
 
-# PyTorch warns about its own use of `torch.jit.script` when it traces or compiles.
-# Keep this warning out of the tutorials' outputs
-filterwarnings(
-    "ignore", message="`torch.jit.script` is deprecated", category=FutureWarning
-)
+# When it traces or compiles, PyTorch warns about deprecated functions that its own
+# code uses. Keep these warnings out of the tutorials' outputs
+filterwarnings("ignore", category=FutureWarning, module=r"torch\.")
 
 # -- Project information -----------------------------------------------------
 
