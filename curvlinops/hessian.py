@@ -30,7 +30,6 @@ def make_batch_hessian_vector_product(
     """
     c = make_functional_loss(loss_func)
 
-    @no_grad()
     def hessian_vector_product(
         params: dict[str, Tensor],
         X: Tensor | MutableMapping,
@@ -62,7 +61,8 @@ def make_batch_hessian_vector_product(
             """
             return c(f(p, X), (y,))
 
-        _, hvp = jvp(jacrev(loss_fn), (params,), (v,))
+        with no_grad():
+            _, hvp = jvp(jacrev(loss_fn), (params,), (v,))
         return hvp
 
     return hessian_vector_product
