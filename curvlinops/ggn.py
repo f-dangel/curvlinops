@@ -38,7 +38,6 @@ def make_ggn_vector_product(
         ``(y, generator)``), and ``v`` is a tuple of tensors in list format.
     """
 
-    @no_grad()
     def ggn_vector_product(
         params: dict[str, Tensor],
         X: Tensor | MutableMapping,
@@ -57,18 +56,20 @@ def make_ggn_vector_product(
         Returns:
             Result of GGN multiplication as a dict with the same keys as ``params``.
         """
-        # Apply the Jacobian of f onto v: v → Jv
-        f_val, f_jvp = jvp(lambda p: f(p, X), (params,), (v,))
+        with no_grad():
+            # Apply the Jacobian of f onto v: v → Jv
+            f_val, f_jvp = jvp(lambda p: f(p, X), (params,), (v,))
 
-        # Apply the criterion's Hessian onto Jv: Jv → HJv
-        c_grad_func = jacrev(lambda pred: c(pred, loss_args))
-        _, c_hvp = jvp(c_grad_func, (f_val,), (f_jvp,))
+            # Apply the criterion's Hessian onto Jv: Jv → HJv
+            c_grad_func = jacrev(lambda pred: c(pred, loss_args))
+            _, c_hvp = jvp(c_grad_func, (f_val,), (f_jvp,))
 
-        # Apply the transposed Jacobian of f onto HJv: HJv → JᵀHJv
-        # NOTE This re-evaluates the net's forward pass. [Unverified] It should be op-
-        # timized away by common sub-expression elimination if you compile the function.
-        _, f_vjp_func = vjp(lambda p: f(p, X), params)
-        (result_dict,) = f_vjp_func(c_hvp)
+            # Apply the transposed Jacobian of f onto HJv: HJv → JᵀHJv
+            # NOTE This re-evaluates the net's forward pass. [Unverified] It should
+            # be optimized away by common sub-expression elimination if you compile
+            # the function.
+            _, f_vjp_func = vjp(lambda p: f(p, X), params)
+            (result_dict,) = f_vjp_func(c_hvp)
         return result_dict
 
     return ggn_vector_product

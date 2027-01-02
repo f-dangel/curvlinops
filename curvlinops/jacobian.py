@@ -49,7 +49,6 @@ def make_batch_jacobian_matrix_product(
         applied to ``M`` as a Tensor.
     """
 
-    @no_grad()
     def jacobian_vector_product(
         params: dict[str, Tensor], X: Tensor | MutableMapping, v: dict[str, Tensor]
     ) -> Tensor:
@@ -65,7 +64,8 @@ def make_batch_jacobian_matrix_product(
             (batch_size, *output_shape).
         """
         # Apply the Jacobian of f onto v: v → Jv
-        _, f_jvp = jvp(lambda p: f(p, X), (params,), (v,))
+        with no_grad():
+            _, f_jvp = jvp(lambda p: f(p, X), (params,), (v,))
         return f_jvp
 
     # Vectorize over vectors to multiply onto a matrix in list format
@@ -94,7 +94,6 @@ def make_batch_transposed_jacobian_matrix_product(
         mini-batch transposed Jacobian applied to ``v`` as a dict.
     """
 
-    @no_grad()
     def transposed_jacobian_vector_product(
         params: dict[str, Tensor], X: Tensor | MutableMapping, v: Tensor
     ) -> dict[str, Tensor]:
@@ -110,8 +109,9 @@ def make_batch_transposed_jacobian_matrix_product(
             keys as ``params``.
         """
         # Apply the transposed Jacobian of f onto v: v → J^T v
-        _, vjp_func = vjp(lambda p: f(p, X), params)
-        (result_dict,) = vjp_func(v)
+        with no_grad():
+            _, vjp_func = vjp(lambda p: f(p, X), params)
+            (result_dict,) = vjp_func(v)
         return result_dict
 
     # Vectorize over vectors to multiply onto a matrix in list format
