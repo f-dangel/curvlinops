@@ -281,13 +281,11 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
                     # The data is one batch, so there is nothing to add up
                     return func(P)
 
-                op = _RearrangedGGNLinearOperator(
-                    accumulate,
-                    d_out,
-                    d_in,
-                    per_sample_grads.dtype,
-                    per_sample_grads.device,
-                )
+                meta = {
+                    "dtype": per_sample_grads.dtype,
+                    "device": per_sample_grads.device,
+                }
+                op = _RearrangedGGNLinearOperator(accumulate, d_out, d_in, **meta)
                 S_1, S_2 = _top_rank_one_kron_factors(op)
                 first_factors[group_key] = S_1
                 second_factors[group_key] = S_2
