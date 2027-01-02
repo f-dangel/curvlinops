@@ -7,6 +7,7 @@ from torch import compile as torch_compile
 from torch import manual_seed, rand, randint
 from torch.compiler import reset as reset_compiler
 from torch.nn import CrossEntropyLoss, Linear, ReLU, Sequential
+from torch.utils.data import DataLoader, Dataset
 
 from curvlinops import (
     CGInverseLinearOperator,
@@ -141,3 +142,48 @@ def test_from_computer_compiles_once(linop_cls):
     expected = linop_cls.from_computer(computer, params, data)
     assert allclose_report(linop @ eye_like(linop), expected @ eye_like(expected))
     assert backend.call_count == num_graphs
+
+
+# A transform in the user's data pipeline. ``torch.compile`` would compile it,
+# because it receives a tensor
+def _transform(x):
+    return (x - x.mean()) / x.std()
+
+
+# A user's data set
+class _Dataset(Dataset):
+    def __init__(self):
+        self.X, self.y = rand(10, 6), randint(0, 3, (10,))
+
+    def __len__(self):
+        return 10
+
+    def __getitem__(self, index):
+        return _transform(self.X[index]), self.y[index]
+
+
+@mark.parametrize("linop_cls", [GGNLinearOperator, JacobianLinearOperator])
+def test_data_pipeline_is_not_compiled(linop_cls):
+    """A product compiles as many graphs for a ``DataLoader`` as for its batches in a list.
+
+    Hence, it does not compile the data set's code.
+
+    Args:
+        linop_cls: The linear operator's class.
+    """
+    manual_seed(0)
+    params, _ = _new_params_and_data(1)
+    with_loss = linop_cls is GGNLinearOperator
+    model_and_loss = (MODEL, CrossEntropyLoss()) if with_loss else (MODEL,)
+    loader = DataLoader(_Dataset(), batch_size=5)
+
+    num_graphs = []
+    for data in [list(loader), loader]:
+        reset_compiler()
+        backend = Mock(side_effect=lambda graph, example_inputs: graph.forward)
+        matvec = torch_compile(lambda linop, v: linop @ v, backend=backend)
+        linop = linop_cls(*model_and_loss, params, data, check_deterministic=False)
+        matvec(linop, rand(linop.shape[1]))
+        num_graphs.append(backend.call_count)
+
+    assert num_graphs[0] == num_graphs[1]

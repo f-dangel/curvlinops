@@ -30,6 +30,22 @@ _CHECK_DETERMINISTIC_WARNING = (
 )
 
 
+@disable
+def _next_or_none(iterator: Iterator) -> Any:
+    """Advance an iterator outside of the code that ``torch.compile`` compiles.
+
+    Then, ``torch.compile`` does not compile the user's data pipeline, and the
+    loop over the data runs in Python instead of being unrolled.
+
+    Args:
+        iterator: The iterator.
+
+    Returns:
+        The next item, or ``None`` if the iterator is exhausted.
+    """
+    return next(iterator, None)
+
+
 class _EmpiricalRiskMixin:
     """Mixin for empirical risk computation over a data set.
 
@@ -342,7 +358,9 @@ class _EmpiricalRiskMixin:
         # This requires the same number of target entries per data point (e.g. the
         # same sequence length) in all batches.
         previous, num_data = None, 0
-        for X, y in data_iter:
+        data_iter = iter(data_iter)
+        while (batch := _next_or_none(data_iter)) is not None:
+            X, y = batch
             if isinstance(X, Tensor):
                 X = X.to(dev)
             y = y.to(dev)
