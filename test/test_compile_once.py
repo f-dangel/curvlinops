@@ -19,6 +19,7 @@ from curvlinops import (
     JacobianLinearOperator,
     KFACLinearOperator,
     KFOCLinearOperator,
+    LSMRInverseLinearOperator,
     NeumannInverseLinearOperator,
     SubmatrixLinearOperator,
     TransposedJacobianLinearOperator,
@@ -51,9 +52,9 @@ def _new_damped_ggn(num_batches: int):
     return ggn + IdentityLinearOperator(shapes, ggn.device, ggn.dtype)
 
 
-# Every public linear operator, except ``LSMRInverseLinearOperator``, which cannot
-# be compiled. Each function takes the number of batches. It is fixed for the
-# Jacobians, whose shape depends on it, and for KFOC, which supports one batch
+# Every public linear operator. Each function takes the number of batches. It is
+# fixed for the Jacobians, whose shape depends on it, and for KFOC, which supports
+# one batch
 CASES = {
     "Hessian": lambda n: _new(HessianLinearOperator, n),
     "GGN": lambda n: _new(GGNLinearOperator, n),
@@ -71,6 +72,7 @@ CASES = {
     "CG-inverse": lambda n: CGInverseLinearOperator(
         _new_damped_ggn(n), max_iter=5, max_tridiag_iter=0
     ),
+    "LSMR-inverse": lambda n: LSMRInverseLinearOperator(_new_damped_ggn(n), maxiter=5),
     "Neumann-inverse": lambda n: NeumannInverseLinearOperator(
         _new(GGNLinearOperator, n), num_terms=5, scale=1e-2
     ),
