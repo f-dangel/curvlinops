@@ -11,8 +11,8 @@ from torch import (
     Generator,
     Tensor,
     as_tensor,
-    block_diag,
     diag,
+    eye,
     normal,
     softmax,
     zeros,
@@ -150,13 +150,13 @@ def loss_hessian_matrix_sqrt(
         # Compute the per-element Hessian square root
         blocks_stacked = vmap(hess_sqrt_element, in_dims=-1)(p)  # [D, C, C]
 
-        # This is the Hessian square root in a rearranged basis [d1 * d2 * ... , C]
-        blocks = block_diag(*blocks_stacked)
-        # Rearrange into the basis [C, d1 * d2 * ...]
-        hess_sqrt_flat = rearrange(
-            blocks, "(d1 c1) (d2 c2) -> (c1 d1) (c2 d2)", d1=D, d2=D, c1=C, c2=C
-        )
-        hess_sqrt_flat = hess_sqrt_flat.reshape(C * D, C * D)
+        # The Hessian square root is block-diagonal over the sequence's elements.
+        # Build it in the basis [C, d1 * d2 * ...] without ``block_diag``, which
+        # ``vmap`` cannot batch: it would loop over the data points
+        identity = eye(D, dtype=p.dtype, device=p.device)
+        hess_sqrt_flat = einsum(
+            blocks_stacked, identity, "d1 c1 c2, d1 d2 -> c1 d1 c2 d2"
+        ).reshape(C * D, C * D)
 
     elif isinstance(loss_func, BCEWithLogitsLoss):
         p = output_one_datum.flatten().sigmoid()

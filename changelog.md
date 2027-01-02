@@ -146,6 +146,10 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Fixed/Removed
 
+- With `FisherType.TYPE2` and `CrossEntropyLoss`, the `make_fx` backend's trace
+  no longer grows with the batch size, which made tracing and compiling slow
+  ([PR](https://github.com/f-dangel/curvlinops/pull/362))
+
 - `KFOCLinearOperator`'s two Kronecker factors per layer are symmetric and
   positive semi-definite. Before, both could be negative semi-definite, and
   `inverse` with damping raised an error
