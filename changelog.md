@@ -131,6 +131,11 @@ See [PR #283](https://github.com/f-dangel/curvlinops/pull/283) for details.
 
 ### Fixed/Removed
 
+- `KFOCLinearOperator`'s two Kronecker factors per layer are symmetric and
+  positive semi-definite. Before, both could be negative semi-definite, and
+  `inverse` with damping raised an error
+  ([PR](https://github.com/f-dangel/curvlinops/pull/352))
+
 - **Backward-incompatible:** `EFLinearOperator` uses one gradient per data
   point. For models with several predictions per data point, like a sequence,
   it used one gradient per prediction before. To get that, move the
