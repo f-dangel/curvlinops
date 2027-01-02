@@ -8,6 +8,7 @@ from linear_operator.utils.linear_cg import linear_cg
 from numpy import column_stack
 from scipy.sparse.linalg import lsmr
 from torch import Tensor, as_tensor, cat, device, dtype, isnan
+from torch.compiler import disable
 
 from curvlinops._torch_base import PyTorchLinearOperator
 
@@ -151,9 +152,9 @@ class LSMRInverseLinearOperator(_InversePyTorchLinearOperator):
         products.
 
     .. note::
-        This operator is not compiler-friendly (:func:`torch.compile`). The matrix-vector
-        product converts tensors to NumPy and calls SciPy's ``lsmr``; these non-Torch
-        operations cannot be traced and cause graph breaks.
+        :func:`torch.compile` does not compile this operator's matrix-vector product.
+        It converts tensors to NumPy and calls SciPy's ``lsmr``, which cannot be
+        compiled. Inside compiled code, the product runs uncompiled.
     """
 
     def __init__(self, A: PyTorchLinearOperator, **lsmr_hyperparameters):
@@ -169,6 +170,7 @@ class LSMRInverseLinearOperator(_InversePyTorchLinearOperator):
         self._A_scipy = A.to_scipy()
         self._lsmr_hyperparameters = lsmr_hyperparameters
 
+    @disable  # SciPy's LSMR cannot be compiled
     def _matmat(self, X: list[Tensor]) -> list[Tensor]:
         """Multiply the inverse of A onto a matrix X in list format.
 
