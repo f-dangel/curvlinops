@@ -28,30 +28,16 @@ from curvlinops.utils import allclose_report
 MODEL = Sequential(Linear(6, 4), ReLU(), Linear(4, 3))
 
 
+# Create a linear operator for ``MODEL`` with new parameter values and new data
 def _new(linop_cls, with_loss: bool = True, num_batches: int = 2, **kwargs):
-    """Create a linear operator for ``MODEL`` with new parameter values and new data.
-
-    Args:
-        linop_cls: The linear operator class.
-        with_loss: Whether the linear operator takes a loss function.
-        num_batches: Number of batches in the data.
-        **kwargs: Other keyword arguments of the linear operator.
-
-    Returns:
-        The linear operator.
-    """
     params = {name: rand(*p.shape) for name, p in MODEL.named_parameters()}
     data = [(rand(5, 6), randint(0, 3, (5,))) for _ in range(num_batches)]
     model_and_loss = (MODEL, CrossEntropyLoss()) if with_loss else (MODEL,)
     return linop_cls(*model_and_loss, params, data, check_deterministic=False, **kwargs)
 
 
+# Create a GGN plus the identity, which is positive definite, with new values
 def _new_damped_ggn():
-    """Create a GGN plus the identity, with new parameter values and new data.
-
-    Returns:
-        The damped GGN, which is positive definite.
-    """
     ggn = _new(GGNLinearOperator)
     shapes = [p.shape for p in MODEL.parameters()]
     return ggn + IdentityLinearOperator(shapes, ggn.device, ggn.dtype)
