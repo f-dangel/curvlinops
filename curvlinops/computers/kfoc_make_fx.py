@@ -12,13 +12,14 @@ Provides:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from math import sqrt
 
 from einops import einsum
 from numpy import eye as np_eye
 from numpy.linalg import svd as np_svd
 from scipy.sparse.linalg import ArpackError, svds
-from torch import Tensor, as_tensor, device, dtype, no_grad
+from torch import Tensor, as_tensor, device, dtype, eye, no_grad, zeros
 
 from curvlinops._torch_base import PyTorchLinearOperator
 from curvlinops.computers._base import ParamGroup, ParamGroupKey, _BaseKFACComputer
@@ -64,20 +65,34 @@ class _RearrangedGGNLinearOperator(PyTorchLinearOperator):
     rank-one Kronecker approximation of :math:`\mathbf{G}`.
     """
 
-    def __init__(self, per_sample_grads: Tensor, adjoint: bool = False):
-        r"""Store per-sample ``vec(W)`` gradients.
+    def __init__(
+        self,
+        accumulate: Callable[[Callable[[Tensor], Tensor]], Tensor],
+        d_out: int,
+        d_in: int,
+        dtype: dtype,
+        device: device,
+        adjoint: bool = False,
+    ):
+        r"""Store how to evaluate a function of the per-sample gradients.
 
         Args:
-            per_sample_grads: Per-sample ``vec(W)`` gradients, shape
-                ``(V, N, d_out, d_in)``.
+            accumulate: Takes a function of per-sample ``vec(W)`` gradients, shape
+                ``(V, N, d_out, d_in)``, and returns its value accumulated over the
+                data. Every matrix product calls it once.
+            d_out: Number of rows of :math:`P_{v, n}`.
+            d_in: Number of columns of :math:`P_{v, n}`.
+            dtype: Data type of the per-sample gradients.
+            device: Device of the per-sample gradients.
             adjoint: Whether this instance represents :math:`\mathcal{R}(\mathbf{G})^\top`
                 (``True``) or :math:`\mathcal{R}(\mathbf{G})` (``False``, default).
         """
-        _, _, d_out, d_in = per_sample_grads.shape
         in_shape = [(d_out, d_out)] if adjoint else [(d_in, d_in)]
         out_shape = [(d_in, d_in)] if adjoint else [(d_out, d_out)]
         super().__init__(in_shape=in_shape, out_shape=out_shape)
-        self._P = per_sample_grads
+        self._accumulate = accumulate
+        self._dims = (d_out, d_in)
+        self._meta = {"dtype": dtype, "device": device}
         self._is_adjoint = adjoint
 
     def _matmat(self, X: list[Tensor]) -> list[Tensor]:
@@ -98,28 +113,32 @@ class _RearrangedGGNLinearOperator(PyTorchLinearOperator):
             else "vec batch out_row in_row, in_row in_col col, "
             "vec batch out_col in_col -> out_row out_col col"
         )
-        return [einsum(self._P, M, self._P, equation)]
+        return [self._accumulate(lambda P: einsum(P, M, P, equation))]
 
     def _adjoint(self) -> _RearrangedGGNLinearOperator:
-        """Return the adjoint operator sharing the same ``P``.
+        """Return the adjoint operator over the same per-sample gradients.
 
         Returns:
             Adjoint operator (``R(G)^T``).
         """
-        return type(self)(self._P, adjoint=not self._is_adjoint)
+        return type(self)(
+            self._accumulate, *self._dims, **self._meta, adjoint=not self._is_adjoint
+        )
 
     @property
     def device(self) -> device:
-        """Device of ``per_sample_grads``."""
-        return self._P.device
+        """Device of the per-sample gradients."""
+        return self._meta["device"]
 
     @property
     def dtype(self) -> dtype:
-        """Data type of ``per_sample_grads``."""
-        return self._P.dtype
+        """Data type of the per-sample gradients."""
+        return self._meta["dtype"]
 
 
-def _top_rank_one_kron_factors(per_sample_grads: Tensor) -> tuple[Tensor, Tensor]:
+def _top_rank_one_kron_factors(
+    op: _RearrangedGGNLinearOperator,
+) -> tuple[Tensor, Tensor]:
     r"""Compute Frobenius-optimal rank-1 Kronecker factors of a per-layer GGN block.
 
     Runs the top-1 SVD of the rearranged GGN operator and reshapes the
@@ -128,8 +147,7 @@ def _top_rank_one_kron_factors(per_sample_grads: Tensor) -> tuple[Tensor, Tensor
     handle ``k = 1`` and we fall back to a dense SVD.
 
     Args:
-        per_sample_grads: Per-sample ``vec(W)`` gradients, shape
-            ``(V, N, d_out, d_in)``.
+        op: The rearranged GGN block :math:`\mathcal{R}(\mathbf{G})`.
 
     Returns:
         Tuple ``(S_1, S_2)`` with shapes ``(d_out, d_out)`` and
@@ -142,10 +160,8 @@ def _top_rank_one_kron_factors(per_sample_grads: Tensor) -> tuple[Tensor, Tensor
         ArpackError: If ``svds`` fails for a reason other than the
             zero-GGN case (i.e., real ARPACK convergence failure).
     """
-    _, _, d_out, d_in = per_sample_grads.shape
-    op = _RearrangedGGNLinearOperator(per_sample_grads)
+    (d_out, d_in), meta = op._dims, op._meta
     scipy_op = op.to_scipy()
-    meta = {"dtype": op.dtype, "device": op.device}
     if d_out == 1 or d_in == 1:
         # ``svds`` requires ``k < min(shape)``; fall back to a dense SVD
         # materialized from a single matvec against the trivial (1×1) side.
@@ -162,10 +178,10 @@ def _top_rank_one_kron_factors(per_sample_grads: Tensor) -> tuple[Tensor, Tensor
             # when ``G = 0`` (zero inputs or frozen upstream layer). The
             # optimal rank-one Kronecker approximation of zero is the zero
             # pair; re-raise on a real ARPACK failure (non-zero GGN).
-            if per_sample_grads.any():
+            # ``R(G) vec(I)`` is the sum of all ``P P^T``. It is zero only if ``G`` is
+            if (op @ eye(d_in, **meta).flatten()).any():
                 raise
-            zeros = per_sample_grads.new_zeros
-            return zeros(d_out, d_out), zeros(d_in, d_in)
+            return zeros(d_out, d_out, **meta), zeros(d_in, d_in, **meta)
     scale = sqrt(float(s[0]))
     S_1 = as_tensor(u[:, 0], **meta).reshape(d_out, d_out).mul_(scale)
     S_2 = as_tensor(vt[0], **meta).reshape(d_in, d_in).mul_(scale)
@@ -257,7 +273,22 @@ class MakeFxKFOCComputer(_BaseKFACComputer):
             group_key = tuple(group.values())
             per_sample_grads = snap.per_sample_grads(group)
             if "W" in group:
-                S_1, S_2 = _top_rank_one_kron_factors(per_sample_grads)
+                _, _, d_out, d_in = per_sample_grads.shape
+
+                def accumulate(
+                    func: Callable[[Tensor], Tensor], P: Tensor = per_sample_grads
+                ) -> Tensor:
+                    # The data is one batch, so there is nothing to add up
+                    return func(P)
+
+                op = _RearrangedGGNLinearOperator(
+                    accumulate,
+                    d_out,
+                    d_in,
+                    per_sample_grads.dtype,
+                    per_sample_grads.device,
+                )
+                S_1, S_2 = _top_rank_one_kron_factors(op)
                 first_factors[group_key] = S_1
                 second_factors[group_key] = S_2
             else:
