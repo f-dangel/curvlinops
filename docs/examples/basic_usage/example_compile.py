@@ -205,25 +205,22 @@ with torch.compiler.set_stance("fail_on_recompile"):
 
 # %%
 # Training ran without an error, so nothing was compiled again, although all linear
-# operators were new.
-#
-# Here is what we monitored. The dotted line is at two divided by the learning
-# rate.
+# operators were new. Here is what we monitored. The dotted line is at two divided
+# by the learning rate.
 
 # use `tueplots` to make the plot look pretty
-plot_config = bundles.icml2024(column="full", ncols=2, usetex=USETEX)
+plot_config = bundles.icml2024(column="full", usetex=USETEX)
 
 with plt.rc_context(plot_config):
-    fig, (ax_loss, ax_sharpness) = plt.subplots(ncols=2)
+    fig, (ax_loss, ax_sharpness) = plt.subplots(nrows=2, sharex=True)
     ax_loss.semilogy(losses)
     ax_loss.set_ylabel("Loss")
     for (name, values), linestyle in zip(eigenvalues.items(), ["-", "--", "-"]):
         ax_sharpness.plot(monitored_steps, values, linestyle=linestyle, label=name)
     ax_sharpness.axhline(2 / lr, color="black", linestyle=":")
     ax_sharpness.set_ylabel("Largest eigenvalue")
+    ax_sharpness.set_xlabel("Step")
     ax_sharpness.legend()
-    for ax in (ax_loss, ax_sharpness):
-        ax.set_xlabel("Step")
 
 # %%
 # The sharpness rises above the dotted line. Gradient descent then becomes
@@ -233,27 +230,3 @@ with plt.rc_context(plot_config):
 # After the first steps, the GGN's largest eigenvalue is nearly the sharpness.
 # That of KFAC moves like it, but is smaller, mostly because KFAC neglects the
 # curvature between layers.
-#
-# What is compiled again
-# ----------------------
-#
-# - A new batch size, and a new number of columns of the matrix that is
-#   multiplied, are compiled once each and then re-used. With
-#   ``backend="make_fx"``, the computer also traces the model once per batch size.
-# - PyTorch compiles a function at most 8 times, and then runs it uncompiled. The
-#   Hessian, the GGN and the empirical Fisher share the function that processes a
-#   batch, and therefore this limit.
-# - The shape of :class:`curvlinops.JacobianLinearOperator` and
-#   :class:`curvlinops.TransposedJacobianLinearOperator` depends on the number of
-#   data points. A new number compiles a small part again.
-#
-# What is not compiled
-# --------------------
-#
-# - The loop over the data runs in Python, so compile time does not grow with the
-#   number of batches. What is computed for a batch is compiled. Fetching a batch
-#   from your data, and adding up the batches' results, are not.
-# - The matrix-vector product of :class:`curvlinops.LSMRInverseLinearOperator`,
-#   which calls SciPy.
-#
-# Therefore, ``torch.compile(..., fullgraph=True)`` raises an error.
