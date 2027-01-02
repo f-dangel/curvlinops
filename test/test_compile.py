@@ -108,27 +108,27 @@ def _assert_no_graph_breaks(linop):
         assert result.graph_break_count == 0
 
 
-def _assert_graph_breaks_only_at_accumulation(linop):
-    """Assert that ``linop @ v`` compiles, with graph breaks only at ``_accumulate_``."""
+def _assert_graph_breaks_only_at_batch_fetch(linop):
+    """Assert that ``linop @ v`` compiles, with graph breaks only where a batch is fetched."""
     v = rand(linop.shape[1])
     with _dynamo_explain(lambda op, vec: op @ vec, linop, v) as result:
-        assert all("_accumulate_" in str(br.reason) for br in result.break_reasons)
+        assert all("_next_or_none" in str(br.reason) for br in result.break_reasons)
 
 
 @mark.parametrize("setup_fn", SETUPS, ids=SETUP_IDS)
-def test_hessian_matvec_graph_breaks_only_at_accumulation(setup_fn):
-    """``HessianLinearOperator @ v`` compiles, with graph breaks only at the accumulation."""
+def test_hessian_matvec_graph_breaks_only_at_batch_fetch(setup_fn):
+    """``HessianLinearOperator @ v`` compiles, with graph breaks only where a batch is fetched."""
     model, loss_fn, params, data = setup_fn()
     H = HessianLinearOperator(model, loss_fn, params, data, check_deterministic=False)
-    _assert_graph_breaks_only_at_accumulation(H)
+    _assert_graph_breaks_only_at_batch_fetch(H)
 
 
 @mark.parametrize("setup_fn", SETUPS, ids=SETUP_IDS)
-def test_ggn_matvec_graph_breaks_only_at_accumulation(setup_fn):
-    """``GGNLinearOperator @ v`` compiles, with graph breaks only at the accumulation."""
+def test_ggn_matvec_graph_breaks_only_at_batch_fetch(setup_fn):
+    """``GGNLinearOperator @ v`` compiles, with graph breaks only where a batch is fetched."""
     model, loss_fn, params, data = setup_fn()
     G = GGNLinearOperator(model, loss_fn, params, data, check_deterministic=False)
-    _assert_graph_breaks_only_at_accumulation(G)
+    _assert_graph_breaks_only_at_batch_fetch(G)
 
 
 @mark.parametrize("setup_fn", SETUPS, ids=SETUP_IDS)
@@ -155,11 +155,11 @@ def test_ggn_mc_matvec_compiles_correctly(setup_fn):
 
 
 @mark.parametrize("setup_fn", SETUPS, ids=SETUP_IDS)
-def test_ef_matvec_graph_breaks_only_at_accumulation(setup_fn):
-    """``EFLinearOperator @ v`` compiles, with graph breaks only at the accumulation."""
+def test_ef_matvec_graph_breaks_only_at_batch_fetch(setup_fn):
+    """``EFLinearOperator @ v`` compiles, with graph breaks only where a batch is fetched."""
     model, loss_fn, params, data = setup_fn()
     E = EFLinearOperator(model, loss_fn, params, data, check_deterministic=False)
-    _assert_graph_breaks_only_at_accumulation(E)
+    _assert_graph_breaks_only_at_batch_fetch(E)
 
 
 KFAC_LIKE_CLS = [KFACLinearOperator, EKFACLinearOperator]
